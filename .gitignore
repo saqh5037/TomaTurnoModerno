@@ -25,6 +25,9 @@ prisma/dev.db*
 dev_server.log
 dev_server.pid
 
+# TTS audio cache
+tts-cache/
+
 # IDEs
 .vscode/
 .idea/

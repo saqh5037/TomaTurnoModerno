@@ -1,0 +1,929 @@
+/* ============================================================
+   TomaTurno Queue v2 — "Mission Control médico"
+   Single CSS module. Design tokens at top.
+   Viewing distance 5-8m. Legibility is sacred.
+   ============================================================ */
+
+.root {
+  /* --- Palette --- */
+  --bg-deep: #070b14;
+  --bg-lift: #0d1a2e;
+  --accent-cyan: #22d3ee;
+  --accent-amber: #fbbf24;
+  --accent-mint: #34d399;
+  --accent-red: #f87171;
+  --text: #f8fafc;
+  --text-dim: #94a3b8;
+  --text-faint: #64748b;
+
+  --glass-bg: rgba(18, 32, 54, 0.55);
+  --glass-border: rgba(148, 197, 255, 0.12);
+  --glass-border-strong: rgba(148, 197, 255, 0.22);
+
+  --font-display: var(--font-sora, "Sora"), system-ui, sans-serif;
+  --font-body: var(--font-manrope, "Manrope"), system-ui, sans-serif;
+
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--bg-deep);
+  color: var(--text);
+  font-family: var(--font-body);
+  display: flex;
+  flex-direction: column;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Breathing radial gradient atmosphere */
+.atmosphere {
+  position: absolute;
+  inset: -20%;
+  background: radial-gradient(
+    ellipse 70% 60% at 38% 42%,
+    var(--bg-lift) 0%,
+    var(--bg-deep) 62%
+  );
+  z-index: 0;
+  animation: breathe 14s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes breathe {
+  0%, 100% { transform: scale(1); opacity: 0.85; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+/* Faint depth grid */
+.grid {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-image:
+    linear-gradient(rgba(148, 197, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 197, 255, 0.035) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse 80% 80% at 50% 40%, #000 30%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 80% at 50% 40%, #000 30%, transparent 75%);
+  pointer-events: none;
+}
+
+.stack {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* ============================================================
+   HEADER
+   ============================================================ */
+.header {
+  height: 80px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 36px;
+  border-bottom: 1px solid var(--glass-border);
+  background: linear-gradient(180deg, rgba(13, 26, 46, 0.6), transparent);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.brandMark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.18), rgba(34, 211, 238, 0.04));
+  border: 1px solid rgba(34, 211, 238, 0.3);
+  color: var(--accent-cyan);
+}
+
+.brandText {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+
+.brandTitle {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: 0.04em;
+  color: var(--text);
+}
+
+.brandSub {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-dim);
+  letter-spacing: 0.02em;
+}
+
+.headerStatus {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+.statusPill {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 15px;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.statusDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent-mint);
+  box-shadow: 0 0 10px var(--accent-mint);
+  animation: pulseDot 2.4s ease-in-out infinite;
+}
+
+.statusDotPaused { background: var(--accent-red); box-shadow: 0 0 10px var(--accent-red); }
+
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.clock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1;
+}
+
+.clockTime {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 38px;
+  letter-spacing: 0.06em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.clockDate {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+  letter-spacing: 0.03em;
+  text-transform: capitalize;
+}
+
+/* ============================================================
+   PAUSED BANNER
+   ============================================================ */
+.pausedBanner {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 12px;
+  background: linear-gradient(180deg, rgba(248, 113, 113, 0.18), rgba(248, 113, 113, 0.06));
+  border-top: 1px solid rgba(248, 113, 113, 0.4);
+  border-bottom: 1px solid rgba(248, 113, 113, 0.4);
+  color: var(--accent-red);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 22px;
+  letter-spacing: 0.08em;
+}
+
+/* ============================================================
+   MAIN GRID
+   ============================================================ */
+.main {
+  flex: 1;
+  display: flex;
+  gap: 20px;
+  padding: 20px 24px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.left {
+  flex: 0 0 61%;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 0;
+  min-width: 0;
+}
+
+.right {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+}
+
+/* ============================================================
+   CALLING STAGE (idle)
+   ============================================================ */
+.stage {
+  position: relative;
+  flex: 1;
+  border-radius: 24px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+
+/* The slot where the 3D avatar lives (Phase 3+) */
+.avatarSlot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* Push count + hint to the bottom half, avatar fills the top */
+  justify-content: flex-end;
+  text-align: center;
+  gap: 18px;
+  padding: 20px 40px 36px;
+  width: 100%;
+  height: 100%;
+}
+
+.avatarGlow {
+  position: absolute;
+  width: 360px;
+  height: 360px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.16) 0%, transparent 68%);
+  animation: breathe 8s ease-in-out infinite;
+  z-index: 0;
+}
+
+.idleRing {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 168px;
+  height: 168px;
+  border-radius: 50%;
+  border: 2px solid rgba(34, 211, 238, 0.35);
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.1), rgba(34, 211, 238, 0.02));
+  color: var(--accent-cyan);
+  box-shadow: 0 0 60px rgba(34, 211, 238, 0.12), inset 0 0 40px rgba(34, 211, 238, 0.06);
+}
+
+.idleCount {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.idleCountNum {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 92px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.idleCountLabel {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text-dim);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.idleHint {
+  position: relative;
+  z-index: 1;
+  font-size: 16px;
+  color: var(--text-faint);
+  letter-spacing: 0.03em;
+}
+
+/* ============================================================
+   AVATAR CANVAS (Phase 3)
+   ============================================================ */
+
+/**
+ * The avatar wrapper is a SINGLE mounted canvas (never two — GPU budget).
+ * In idle it occupies the top of the stage; during a call the wrapper animates
+ * (framer-motion, transform only) up and centers above the patient name, with a
+ * z-index above the calling overlay so the backdrop never covers it.
+ *
+ * NOTE: position/scale come from framer-motion inline styles. CSS only owns the
+ * box, transparency and the z-index baseline. The canvas keeps rendering the
+ * whole time — we move the wrapper, we don't remount.
+ */
+.avatarStageWrap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  /* 55% of the parent slot height */
+  height: 55%;
+  z-index: 2;
+  pointer-events: none;
+  overflow: visible;
+  transform-origin: center top;
+}
+
+/* When a call is active the wrapper must sit ABOVE the .overlay (z 9999). */
+.avatarStageWrapCalling {
+  position: fixed;
+  z-index: 10001;
+  top: 4vh;
+  left: 0;
+  right: 0;
+  height: 38vh;
+}
+
+.avatarCanvas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.avatarCanvas canvas {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* ============================================================
+   CALLING OVERLAY (takeover)
+   ============================================================ */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 8, 18, 0.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.overlayInner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* The avatar occupies the top ~42vh (4vh offset + 38vh tall), so push the
+     name/cubicle block into the lower half rather than centering vertically. */
+  justify-content: flex-end;
+  gap: 38px;
+  width: 92%;
+  height: 88%;
+  padding: 48px 48px 56px;
+  /* Reserve space at the top for the avatar wrapper hovering above. */
+  padding-top: 44vh;
+  text-align: center;
+}
+
+/* "LLAMANDO A" row with a small bell badge inline (the big circular bell was
+   replaced by the live avatar above). */
+.overlayLabelRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.overlayBellInline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.22), rgba(34, 211, 238, 0.05));
+  border: 2px solid rgba(34, 211, 238, 0.45);
+  color: var(--accent-cyan);
+  box-shadow: 0 0 28px rgba(34, 211, 238, 0.3);
+  animation: bellPulse 1.1s ease-in-out infinite;
+}
+
+.overlayBell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 116px;
+  height: 116px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.22), rgba(34, 211, 238, 0.05));
+  border: 2px solid rgba(34, 211, 238, 0.45);
+  color: var(--accent-cyan);
+  box-shadow: 0 0 50px rgba(34, 211, 238, 0.3);
+  animation: bellPulse 1.1s ease-in-out infinite;
+}
+
+@keyframes bellPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 50px rgba(34, 211, 238, 0.3); }
+  50% { transform: scale(1.06); box-shadow: 0 0 80px rgba(34, 211, 238, 0.5); }
+}
+
+.overlayLabel {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 34px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--accent-cyan);
+}
+
+.overlayName {
+  position: relative;
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--text);
+  max-width: 95%;
+  word-break: break-word;
+  text-shadow: 0 0 50px rgba(34, 211, 238, 0.55);
+  overflow: hidden;
+}
+
+/* moving light sweep across the name */
+.overlayName::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.45) 50%,
+    transparent 65%
+  );
+  background-size: 250% 100%;
+  animation: sweep 2.6s ease-in-out infinite;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+@keyframes sweep {
+  0% { background-position: 160% 0; }
+  100% { background-position: -60% 0; }
+}
+
+.overlayCubicle {
+  display: inline-flex;
+  align-items: center;
+  gap: 28px;
+  padding: 28px 64px;
+  border-radius: 28px;
+  border: 4px solid var(--accent-cyan);
+  background: rgba(34, 211, 238, 0.1);
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text);
+  box-shadow: 0 0 60px rgba(34, 211, 238, 0.3);
+}
+
+.overlayCubicleLabel {
+  font-size: 40px;
+  color: var(--accent-cyan);
+  letter-spacing: 0.16em;
+}
+
+.overlayCubicleNum {
+  font-size: 150px;
+  line-height: 1;
+  color: var(--accent-cyan);
+  text-shadow: 0 0 40px rgba(34, 211, 238, 0.5);
+}
+
+/* ============================================================
+   WAITING LIST
+   ============================================================ */
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  border-radius: 24px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  overflow: hidden;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.panelHeadIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+}
+
+.panelHeadIconAmber {
+  background: rgba(251, 191, 36, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.3);
+  color: var(--accent-amber);
+}
+
+.panelHeadIconMint {
+  background: rgba(52, 211, 153, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  color: var(--accent-mint);
+}
+
+.panelTitle {
+  flex: 1;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 19px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.countBadge {
+  min-width: 48px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+.countBadgeAmber {
+  background: rgba(251, 191, 36, 0.16);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  color: var(--accent-amber);
+}
+
+.countBadgeMint {
+  background: rgba(52, 211, 153, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  color: var(--accent-mint);
+}
+
+.panelBody {
+  flex: 1;
+  overflow: hidden;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.emptyState {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: var(--text-faint);
+  font-size: 20px;
+}
+
+.waitRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--glass-border);
+  border-left: 4px solid var(--accent-amber);
+}
+
+.waitRowDeferred { background: rgba(251, 191, 36, 0.06); }
+.waitRowPriority { border-left-color: var(--accent-red); }
+.waitRowRisk { border-left-color: var(--accent-cyan); }
+
+.turnBadge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 64px;
+  height: 56px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: rgba(34, 211, 238, 0.1);
+  border: 1px solid rgba(34, 211, 238, 0.25);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: 0.04em;
+  color: var(--accent-cyan);
+  font-variant-numeric: tabular-nums;
+}
+
+.waitName {
+  flex: 1;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 32px;
+  line-height: 1.12;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: break-word;
+}
+
+.rowIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rowIconPriority { color: var(--accent-red); }
+.rowIconRisk { color: var(--accent-cyan); }
+.rowIconDeferred { color: var(--accent-amber); }
+
+.moreBadge {
+  margin-top: 4px;
+  padding: 12px;
+  border-radius: 12px;
+  text-align: center;
+  background: rgba(251, 191, 36, 0.08);
+  border: 1px solid rgba(251, 191, 36, 0.25);
+  color: var(--accent-amber);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 18px;
+}
+
+/* ============================================================
+   IN-PROGRESS GRID (bottom strip)
+   ============================================================ */
+.inProgress {
+  flex-shrink: 0;
+  height: 190px;
+  border-radius: 24px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.inProgressHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--glass-border);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent-mint);
+}
+
+.inProgressTrack {
+  flex: 1;
+  display: flex;
+  gap: 14px;
+  padding: 8px 14px 12px;
+  overflow: hidden;
+}
+
+.cubicleCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(52, 211, 153, 0.06);
+  border: 1px solid rgba(52, 211, 153, 0.22);
+}
+
+.cubicleTag {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 4px 16px;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  color: var(--accent-mint);
+}
+
+.cubicleTagLabel {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.cubicleTagNum {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 26px;
+  line-height: 1;
+}
+
+.cubicleName {
+  width: 100%;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 1.18;
+  text-align: center;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: break-word;
+}
+
+.inProgressOverflow {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-dim, rgba(248, 250, 252, 0.55));
+  text-transform: none;
+}
+
+.inProgressEmpty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+  font-size: 17px;
+}
+
+/* ============================================================
+   FOOTER
+   ============================================================ */
+.footer {
+  height: 92px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 30px;
+  padding: 0 30px;
+  border-top: 1px solid var(--glass-border);
+  background: linear-gradient(0deg, rgba(13, 26, 46, 0.6), transparent);
+}
+
+.surveyBlock {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.qrWrap {
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--text);
+  display: flex;
+  box-shadow: 0 0 24px rgba(34, 211, 238, 0.18);
+}
+
+.surveyText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.surveyTitle {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-cyan);
+}
+
+.surveySub {
+  font-size: 14px;
+  color: var(--text-dim);
+}
+
+.phrase {
+  flex: 1;
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 22px;
+  letter-spacing: 0.04em;
+  color: var(--text);
+}
+
+.footerCount {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.3);
+  color: var(--accent-amber);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+/* ============================================================
+   AUDIO PROMPT BANNER
+   ============================================================ */
+.audioPrompt {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 12px;
+  cursor: pointer;
+  background: linear-gradient(180deg, rgba(34, 211, 238, 0.92), rgba(34, 211, 238, 0.78));
+  color: #04121c;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 18px;
+  letter-spacing: 0.03em;
+}
+
+/* ============================================================
+   LOADING
+   ============================================================ */
+.loading {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-deep);
+  color: var(--text-dim);
+  font-family: var(--font-display);
+  font-size: 20px;
+  letter-spacing: 0.06em;
+}
+
+/* ============================================================
+   RESPONSIVE — 1280x720
+   ============================================================ */
+@media (max-width: 1400px) {
+  .clockTime { font-size: 30px; }
+  .idleCountNum { font-size: 72px; }
+  .waitName { font-size: 28px; }
+  .turnBadge { font-size: 24px; min-width: 56px; height: 50px; }
+  .cubicleName { font-size: 17px; }
+  .cubicleTagNum { font-size: 22px; }
+  .overlayCubicleNum { font-size: 104px; }
+  .inProgress { height: 172px; }
+  .phrase { font-size: 18px; }
+}

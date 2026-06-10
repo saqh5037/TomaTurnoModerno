@@ -1,0 +1,263 @@
+import { useState, useEffect, useRef, useCallback } from "react";
+import { speakAndWait } from "./useTtsEngine";
+import { createFinishGate } from "./finishGate";
+
+/**
+ * Anunciador de llamados con cola FIFO anti-interrupción.
+ * Replica la lógica de pages/turns/queue.js:
+ *  - Encola pacientes de `inCallingTurns` sin interrumpir el audio en curso.
+ *  - Por anuncio: campana (airport-sound.mp3 x2) -> TTS es-MX -> PUT updateCall.
+ *  - Redes de seguridad: dismiss 13s, anuncio 20s, watchdog 30s.
+ *
+ * SEAM PARA AVATAR 3D
+ * -------------------
+ * Expone un objeto `announcer` con estado observable para que un avatar 3D
+ * (futuro) pueda reaccionar al ciclo de llamado sin tocar esta lógica:
+ *   - currentCall: paciente actualmente anunciado (o null en idle)
+ *   - speaking:    true mientras el TTS está hablando
+ *   - audioState:  'idle' | 'ringing' | 'speaking' | 'closing'
+ *   - ttsResult:   { engine, audio?, alignment? } del anuncio activo.
+ *                  Cuando engine === 'elevenlabs', `audio` es el HTMLAudioElement
+ *                  y `alignment` tiene { characters[], character_start_times_seconds[],
+ *                  character_end_times_seconds[] } para lip-sync del avatar.
+ *                  Cuando engine === 'browser', audio y alignment son undefined.
+ * El avatar solo lee estos valores. No necesita conocer la cola interna
+ * ni los timeouts.
+ */
+export function useCallAnnouncer({ mounted, audioEnabled }) {
+  const [currentCall, setCurrentCall] = useState(null);
+  const [speaking, setSpeaking] = useState(false);
+  const [audioState, setAudioState] = useState("idle"); // idle | ringing | speaking | closing
+  // ttsResult holds { engine, audio?, alignment? } for the current announcement.
+  // Phase-4 avatar reads this for lip-sync when engine === 'elevenlabs'.
+  const [ttsResult, setTtsResult] = useState(null);
+
+  const queueRef = useRef([]); // cola FIFO de pacientes pendientes
+  const currentCallIdRef = useRef(null);
+  const isCallingRef = useRef(false);
+  const finishGateRef = useRef(null);
+  if (finishGateRef.current === null) finishGateRef.current = createFinishGate();
+
+  // ---- Promoción FIFO ----
+  const promoteNext = useCallback(() => {
+    const next = queueRef.current.shift() || null;
+    if (next) {
+      currentCallIdRef.current = next.id;
+      isCallingRef.current = true;
+      setCurrentCall(next);
+      setAudioState("ringing");
+      setTtsResult(null); // clear previous announcement data
+    } else {
+      currentCallIdRef.current = null;
+      isCallingRef.current = false;
+      setCurrentCall(null);
+      setSpeaking(false);
+      setAudioState("idle");
+      setTtsResult(null);
+    }
+  }, []);
+
+  // ---- updateCall + avanzar cola ----
+  // Callers MUST pass the id of the patient they intend to finish; the gate
+  // rejects stale calls (patient already promoted) and concurrent double
+  // finishes of the same patient, which would shift() twice and skip a
+  // patient in the queue.
+  const finishCurrent = useCallback(
+    async (expectedId) => {
+      const gate = finishGateRef.current;
+      const finished = currentCallIdRef.current;
+      if (!gate.begin(finished, expectedId)) return;
+      setAudioState("closing");
+      try {
+        const response = await fetch("/api/queue/updateCall", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: finished, isCalled: true }),
+        });
+        if (!response.ok) throw new Error("Error al actualizar el estado del paciente.");
+      } catch (err) {
+        console.error("[QueueV2] Error al actualizar estado:", err);
+      }
+      // The 30s watchdog may have force-cleared the call while we awaited.
+      if (gate.shouldPromote(currentCallIdRef.current, finished)) {
+        promoteNext();
+      }
+      gate.end();
+    },
+    [promoteNext]
+  );
+
+  /**
+   * Recibe el array inCallingTurns del polling. Encola sin interrumpir.
+   * `paused` limpia todo el estado de audio.
+   */
+  const ingest = useCallback((inCallingTurns, paused) => {
+    if (paused) {
+      queueRef.current = [];
+      currentCallIdRef.current = null;
+      isCallingRef.current = false;
+      setCurrentCall(null);
+      setSpeaking(false);
+      setAudioState("idle");
+      setTtsResult(null);
+      return;
+    }
+    if (!inCallingTurns || inCallingTurns.length === 0) return;
+
+    const seen = new Set(
+      [currentCallIdRef.current, ...queueRef.current.map((p) => p.id)].filter(Boolean)
+    );
+    const additions = inCallingTurns.filter((p) => !seen.has(p.id));
+
+    if (!isCallingRef.current && !currentCallIdRef.current) {
+      // No hay audio activo: empezar con el primero, encolar el resto.
+      const [first, ...rest] = inCallingTurns;
+      queueRef.current.push(...rest.filter((p) => !seen.has(p.id)));
+      currentCallIdRef.current = first.id;
+      isCallingRef.current = true;
+      setCurrentCall(first);
+      setAudioState("ringing");
+    } else if (additions.length) {
+      queueRef.current.push(...additions);
+    }
+  }, []);
+
+  // ---- Ciclo de anuncio (campana -> voz -> updateCall) ----
+  useEffect(() => {
+    if (!mounted || !currentCall || !audioEnabled) return;
+    console.log("[QueueV2] Anuncio activado para:", currentCall.patientName);
+
+    let isActive = true;
+    let audio = null;
+
+    const run = async () => {
+      try {
+        setAudioState("ringing");
+        audio = new Audio("/airport-sound.mp3");
+        audio.volume = 1.0;
+        audio.preload = "auto";
+
+        const ua = navigator.userAgent.toLowerCase();
+        if (ua.includes("safari") && !ua.includes("chrome")) {
+          audio.muted = false;
+          audio.autoplay = false;
+        }
+
+        for (let bell = 0; bell < 2 && isActive; bell++) {
+          audio.currentTime = 0;
+          const p = audio.play();
+          if (p !== undefined) {
+            await p.catch((err) => console.warn("[QueueV2] Audio bloqueado:", err));
+          }
+          if (bell < 1 && isActive) {
+            await new Promise((resolve) => {
+              audio.onended = resolve;
+              setTimeout(resolve, 3500);
+            });
+          }
+        }
+        if (!isActive) return;
+
+        let modalClosed = false;
+        const MODAL_TIMEOUT = 20000;
+        const safetyTimer = setTimeout(() => {
+          if (!modalClosed && isActive) {
+            console.log("[QueueV2] Cierre por timeout de seguridad (20s)");
+            modalClosed = true;
+            finishCurrent(currentCall.id);
+          }
+        }, MODAL_TIMEOUT);
+
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+
+        if (isActive) {
+          try {
+            setSpeaking(true);
+            setAudioState("speaking");
+            const cubiculoName = currentCall.cubicleName || "uno";
+            const messageText = `Atención, paciente ${currentCall.patientName}, favor de dirigirse al cubículo número ${cubiculoName}... Repito... paciente ${currentCall.patientName}, cubículo número ${cubiculoName}.`;
+            const result = await speakAndWait(messageText, {
+              onStart: (started) => {
+                // Publish ttsResult AT PLAYBACK START so the avatar's lip-sync
+                // driver can read `audio` + `alignment` (or `text`) while the
+                // announcement is still playing. `started` carries the resolved
+                // engine/audio/alignment for elevenlabs; browser has no audio.
+                if (isActive) {
+                  setTtsResult({ ...(started || {}), text: messageText });
+                }
+              },
+            });
+            if (isActive) setTtsResult({ ...result, text: messageText });
+            setSpeaking(false);
+            await new Promise((resolve) => setTimeout(resolve, 2000));
+          } catch (voiceErr) {
+            console.error("[QueueV2] Error en síntesis de voz:", voiceErr);
+            setSpeaking(false);
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+          }
+        }
+
+        if (!modalClosed && isActive) {
+          clearTimeout(safetyTimer);
+          modalClosed = true;
+          finishCurrent(currentCall.id);
+        }
+      } catch (error) {
+        console.error("[QueueV2] Error en el proceso de llamado:", error);
+        if (isActive) {
+          setTimeout(() => {
+            if (isActive) finishCurrent(currentCall.id);
+          }, 3000);
+        }
+      }
+    };
+
+    run();
+
+    return () => {
+      isActive = false;
+      if (audio) {
+        audio.pause();
+        audio.currentTime = 0;
+      }
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    };
+  }, [mounted, currentCall, audioEnabled, finishCurrent]);
+
+  // E1 — Safety dismiss 13s (independiente de audioEnabled)
+  useEffect(() => {
+    if (!mounted || !currentCall) return;
+    const patientId = currentCall.id;
+    const t = setTimeout(() => {
+      if (currentCallIdRef.current === patientId) {
+        console.log("[QueueV2] E1 safety dismiss para", patientId);
+        finishCurrent(patientId);
+      }
+    }, 13000);
+    return () => clearTimeout(t);
+  }, [mounted, currentCall, finishCurrent]);
+
+  // E2c — Watchdog 30s (force-clear directo)
+  useEffect(() => {
+    if (!mounted || !currentCall) return;
+    const patientId = currentCall.id;
+    const t = setTimeout(() => {
+      if (currentCallIdRef.current === patientId) {
+        console.warn("[QueueV2] E2c watchdog: force-clear de", patientId);
+        currentCallIdRef.current = null;
+        isCallingRef.current = false;
+        setCurrentCall(null);
+        setSpeaking(false);
+        setAudioState("idle");
+        setTtsResult(null);
+      }
+    }, 30000);
+    return () => clearTimeout(t);
+  }, [mounted, currentCall]);
+
+  return {
+    ingest,
+    // seam expuesto para el avatar 3D y la UI
+    announcer: { currentCall, speaking, audioState, ttsResult },
+  };
+}

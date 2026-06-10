@@ -15,6 +15,7 @@ import { GlassCard, ModernContainer } from './theme/ModernTheme';
 const PUBLIC_ROUTES = [
   '/login',
   '/turns/queue',
+  '/turns/queue-v2',
   '/turns/queue_video',
   '/turns/queue-tv',
   '/announce',
