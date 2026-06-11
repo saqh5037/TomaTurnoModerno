@@ -1,6 +1,8 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { BellRing } from "lucide-react";
 import AvatarVideo from "../avatar-video/AvatarVideo";
+import TipsCarousel from "./TipsCarousel";
+import { TIPS } from "../tipsConfig";
 import styles from "../styles/queueV2.module.css";
 
 /**
@@ -20,55 +22,42 @@ function getNameFontSize(name) {
 
 /**
  * Main stage of the calling screen.
- * - Idle: photoreal nurse video loop on top, waiting count below.
- * - Calling: fullscreen overlay; the SAME video wrapper (never remounted)
- *   rises above the backdrop and sits centered over the patient name while
- *   the talking loop plays.
+ * - Idle: the patient-guidance carousel is the protagonist (rotation pauses
+ *   during calls). The nurse is NOT visible in idle.
+ * - Calling: the nurse video mounts on demand and enters from the
+ *   waiting-room backdrop (fade + scale), waits through the bells with her
+ *   idle loop, crossfades to the talking loop while the voice speaks, and
+ *   exits together with the overlay. The ~7s bell phase between `ringing`
+ *   and `speaking` covers video decode warm-up, so the crossfade stays
+ *   gapless even though she mounts per call.
  *
- * The avatar wrapper lives outside the overlay and only changes its
- * position/scale/z-index via framer-motion (transform) — videos keep playing
- * the whole time, so the swap is gapless.
- *
- * Receives `announcer` ({ currentCall, speaking, audioState, ttsResult }) —
- * the same seam the old 3D avatar consumed.
+ * Receives `announcer` ({ currentCall, speaking, audioState, ttsResult }).
  */
-export default function CallingStage({ announcer, waitingCount }) {
+export default function CallingStage({ announcer }) {
   const { currentCall } = announcer;
   const isCalling = Boolean(currentCall);
 
   return (
     <div className={styles.stage}>
-      {/* Avatar slot + idle state */}
-      <div className={styles.avatarSlot} data-avatar-slot>
-        {/* Patient count — stays visible below the avatar in idle */}
-        <div className={styles.idleCount}>
-          <span className={styles.idleCountNum}>{waitingCount}</span>
-          <span className={styles.idleCountLabel}>Pacientes en espera</span>
-        </div>
-        <span className={styles.idleHint}>
-          Por favor, espere a ser llamado por su nombre
-        </span>
-      </div>
+      <TipsCarousel slides={TIPS} paused={isCalling} />
 
-      {/* Nurse video — single mounted pair of loops. The wrapper animates
-          between the idle spot (top of stage) and the calling spot (above the
-          overlay backdrop, centered over the patient name). Never remounted. */}
-      <motion.div
-        className={`${styles.avatarStageWrap} ${
-          isCalling ? styles.avatarStageWrapCalling : ""
-        }`}
-        initial={false}
-        animate={{
-          scale: isCalling ? 1.18 : 1,
-          opacity: 1,
-        }}
-        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-      >
-        <AvatarVideo announcer={announcer} />
-      </motion.div>
+      {/* Nurse — mounts only while a call is active, above the overlay */}
+      <AnimatePresence>
+        {isCalling && (
+          <motion.div
+            className={styles.avatarCalling}
+            initial={{ opacity: 0, scale: 0.82, y: 28 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.9, y: 20 }}
+            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <AvatarVideo announcer={announcer} />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {/* Overlay de llamado (takeover). El backdrop NO cubre al avatar: el
-          wrapper del avatar tiene z-index 10001 > overlay 9999. */}
+      {/* Calling overlay (takeover). The backdrop does NOT cover the nurse:
+          her wrapper has z-index 10001 > overlay 9999. */}
       <AnimatePresence>
         {currentCall && (
           <motion.div
@@ -85,8 +74,6 @@ export default function CallingStage({ announcer, waitingCount }) {
               exit={{ scale: 0.96, filter: "blur(8px)", opacity: 0 }}
               transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
             >
-              {/* The big circular bell was replaced by the live avatar hovering
-                  above; a small bell badge now sits inline next to "Llamando a". */}
               <div className={styles.overlayLabelRow}>
                 <span className={styles.overlayBellInline}>
                   <BellRing size={30} strokeWidth={2} />

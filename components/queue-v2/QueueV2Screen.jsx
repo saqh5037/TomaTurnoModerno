@@ -36,6 +36,8 @@ export default function QueueV2Screen({
 
   return (
     <div className={styles.root}>
+      <div className={styles.bgScene} />
+
       <AudioEnablePrompt visible={!audioEnabled} onEnable={onEnableAudio} />
 
       <motion.div
@@ -52,7 +54,7 @@ export default function QueueV2Screen({
 
         <div className={styles.main}>
           <motion.div className={styles.left} variants={reveal}>
-            <CallingStage announcer={announcer} waitingCount={pendingTurns.length} />
+            <CallingStage announcer={announcer} />
             <InProgressGrid inProgressTurns={inProgressTurns} />
           </motion.div>
 

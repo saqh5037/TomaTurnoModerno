@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import Head from "next/head";
 import localFont from "next/font/local";
 import QueueV2Screen from "../../components/queue-v2/QueueV2Screen";
 import { useQueuePolling } from "../../components/queue-v2/hooks/useQueuePolling";
@@ -85,6 +86,12 @@ export default function QueueV2() {
 
   return (
     <div className={`${sora.variable} ${manrope.variable}`}>
+      {/* The nurse mounts on demand per call — preload her loops so the very
+          first call after a cold page load has the bytes already cached. */}
+      <Head>
+        <link rel="preload" as="video" href="/queue-v2/nurse/idle.mp4?v=3" type="video/mp4" />
+        <link rel="preload" as="video" href="/queue-v2/nurse/talking.mp4?v=3" type="video/mp4" />
+      </Head>
       <QueueV2Screen
         currentTime={currentTime}
         pendingTurns={pendingTurns}
