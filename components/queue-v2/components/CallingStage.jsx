@@ -1,13 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { BellRing } from "lucide-react";
-import dynamic from "next/dynamic";
+import AvatarVideo from "../avatar-video/AvatarVideo";
 import styles from "../styles/queueV2.module.css";
-
-// Three.js must not run on the server — dynamic import with ssr:false
-const Avatar3D = dynamic(
-  () => import("../avatar/Avatar3D"),
-  { ssr: false, loading: () => null }
-);
 
 /**
  * Tamaño de fuente del nombre en el overlay de llamado.
@@ -25,19 +19,18 @@ function getNameFontSize(name) {
 }
 
 /**
- * Zona principal "Mission Control".
- * - Idle: glow respirante + conteo grande de pacientes en espera, con el
- *   avatar 3D en la parte superior del stage.
- * - Calling: overlay fullscreen cinematográfico. El MISMO canvas del avatar
- *   (nunca se desmonta) sube por encima del backdrop y queda centrado sobre el
- *   nombre del paciente — el avatar SE VE pronunciando el nombre.
+ * Main stage of the calling screen.
+ * - Idle: photoreal nurse video loop on top, waiting count below.
+ * - Calling: fullscreen overlay; the SAME video wrapper (never remounted)
+ *   rises above the backdrop and sits centered over the patient name while
+ *   the talking loop plays.
  *
- * Un solo <Canvas> en todo momento (presupuesto de GPU): el wrapper del avatar
- * vive fuera del overlay y solo cambia su posición/escala/z-index con
- * framer-motion (transform), sin remontar three.js.
+ * The avatar wrapper lives outside the overlay and only changes its
+ * position/scale/z-index via framer-motion (transform) — videos keep playing
+ * the whole time, so the swap is gapless.
  *
- * Recibe `announcer` ({ currentCall, speaking, audioState, ttsResult }) — el
- * mismo seam que consume el avatar 3D para lip-sync.
+ * Receives `announcer` ({ currentCall, speaking, audioState, ttsResult }) —
+ * the same seam the old 3D avatar consumed.
  */
 export default function CallingStage({ announcer, waitingCount }) {
   const { currentCall } = announcer;
@@ -45,11 +38,8 @@ export default function CallingStage({ announcer, waitingCount }) {
 
   return (
     <div className={styles.stage}>
-      {/* Slot del avatar 3D + estado idle */}
+      {/* Avatar slot + idle state */}
       <div className={styles.avatarSlot} data-avatar-slot>
-        {/* Breathing glow behind the avatar */}
-        <div className={styles.avatarGlow} />
-
         {/* Patient count — stays visible below the avatar in idle */}
         <div className={styles.idleCount}>
           <span className={styles.idleCountNum}>{waitingCount}</span>
@@ -60,9 +50,9 @@ export default function CallingStage({ announcer, waitingCount }) {
         </span>
       </div>
 
-      {/* 3D Avatar — single mounted canvas. The wrapper animates between the
-          idle spot (top of stage) and the calling spot (above the overlay
-          backdrop, centered over the patient name). We NEVER remount it. */}
+      {/* Nurse video — single mounted pair of loops. The wrapper animates
+          between the idle spot (top of stage) and the calling spot (above the
+          overlay backdrop, centered over the patient name). Never remounted. */}
       <motion.div
         className={`${styles.avatarStageWrap} ${
           isCalling ? styles.avatarStageWrapCalling : ""
@@ -74,7 +64,7 @@ export default function CallingStage({ announcer, waitingCount }) {
         }}
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
       >
-        <Avatar3D announcer={announcer} />
+        <AvatarVideo announcer={announcer} />
       </motion.div>
 
       {/* Overlay de llamado (takeover). El backdrop NO cubre al avatar: el

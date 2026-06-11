@@ -36,9 +36,6 @@ export default function QueueV2Screen({
 
   return (
     <div className={styles.root}>
-      <div className={styles.atmosphere} />
-      <div className={styles.grid} />
-
       <AudioEnablePrompt visible={!audioEnabled} onEnable={onEnableAudio} />
 
       <motion.div

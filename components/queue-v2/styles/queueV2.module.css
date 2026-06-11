@@ -1,7 +1,9 @@
 /* ============================================================
-   TomaTurno Queue v2 — "Mission Control médico"
+   TomaTurno Queue v2 — premium lab calling screen
    Single CSS module. Design tokens at top.
    Viewing distance 5-8m. Legibility is sacred.
+   Color discipline: cyan is THE accent (brand + cubicle numbers).
+   Red and amber appear only with semantic meaning (paused, deferred).
    ============================================================ */
 
 .root {
@@ -10,15 +12,13 @@
   --bg-lift: #0d1a2e;
   --accent-cyan: #22d3ee;
   --accent-amber: #fbbf24;
-  --accent-mint: #34d399;
   --accent-red: #f87171;
   --text: #f8fafc;
   --text-dim: #94a3b8;
   --text-faint: #64748b;
 
-  --glass-bg: rgba(18, 32, 54, 0.55);
-  --glass-border: rgba(148, 197, 255, 0.12);
-  --glass-border-strong: rgba(148, 197, 255, 0.22);
+  --panel-bg: rgba(13, 22, 38, 0.72);
+  --panel-border: rgba(148, 197, 255, 0.1);
 
   --font-display: var(--font-sora, "Sora"), system-ui, sans-serif;
   --font-body: var(--font-manrope, "Manrope"), system-ui, sans-serif;
@@ -33,39 +33,6 @@
   display: flex;
   flex-direction: column;
   -webkit-font-smoothing: antialiased;
-}
-
-/* Breathing radial gradient atmosphere */
-.atmosphere {
-  position: absolute;
-  inset: -20%;
-  background: radial-gradient(
-    ellipse 70% 60% at 38% 42%,
-    var(--bg-lift) 0%,
-    var(--bg-deep) 62%
-  );
-  z-index: 0;
-  animation: breathe 14s ease-in-out infinite;
-  will-change: transform, opacity;
-}
-
-@keyframes breathe {
-  0%, 100% { transform: scale(1); opacity: 0.85; }
-  50% { transform: scale(1.08); opacity: 1; }
-}
-
-/* Faint depth grid */
-.grid {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  background-image:
-    linear-gradient(rgba(148, 197, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(148, 197, 255, 0.035) 1px, transparent 1px);
-  background-size: 64px 64px;
-  mask-image: radial-gradient(ellipse 80% 80% at 50% 40%, #000 30%, transparent 75%);
-  -webkit-mask-image: radial-gradient(ellipse 80% 80% at 50% 40%, #000 30%, transparent 75%);
-  pointer-events: none;
 }
 
 .stack {
@@ -86,7 +53,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 36px;
-  border-bottom: 1px solid var(--glass-border);
+  border-bottom: 1px solid var(--panel-border);
   background: linear-gradient(180deg, rgba(13, 26, 46, 0.6), transparent);
 }
 
@@ -141,8 +108,8 @@
   gap: 9px;
   padding: 7px 15px;
   border-radius: 999px;
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
   font-size: 14px;
   font-weight: 600;
   color: var(--text-dim);
@@ -152,8 +119,8 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: var(--accent-mint);
-  box-shadow: 0 0 10px var(--accent-mint);
+  background: var(--accent-cyan);
+  box-shadow: 0 0 10px var(--accent-cyan);
   animation: pulseDot 2.4s ease-in-out infinite;
 }
 
@@ -244,8 +211,8 @@
   position: relative;
   flex: 1;
   border-radius: 24px;
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -259,38 +226,15 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* Push count + hint to the bottom half, avatar fills the top */
-  justify-content: flex-end;
+  justify-content: center;
   text-align: center;
   gap: 18px;
-  padding: 20px 40px 36px;
+  /* The nurse video (absolute wrapper) owns the left half; the waiting count
+     lives centered in the right half. The video is opaque, so the two zones
+     must never overlap. */
+  padding: 24px 40px 24px 52%;
   width: 100%;
   height: 100%;
-}
-
-.avatarGlow {
-  position: absolute;
-  width: 360px;
-  height: 360px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(34, 211, 238, 0.16) 0%, transparent 68%);
-  animation: breathe 8s ease-in-out infinite;
-  z-index: 0;
-}
-
-.idleRing {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 168px;
-  height: 168px;
-  border-radius: 50%;
-  border: 2px solid rgba(34, 211, 238, 0.35);
-  background: linear-gradient(135deg, rgba(34, 211, 238, 0.1), rgba(34, 211, 238, 0.02));
-  color: var(--accent-cyan);
-  box-shadow: 0 0 60px rgba(34, 211, 238, 0.12), inset 0 0 40px rgba(34, 211, 238, 0.06);
 }
 
 .idleCount {
@@ -329,30 +273,35 @@
 }
 
 /* ============================================================
-   AVATAR CANVAS (Phase 3)
+   AVATAR VIDEO
    ============================================================ */
 
 /**
- * The avatar wrapper is a SINGLE mounted canvas (never two — GPU budget).
- * In idle it occupies the top of the stage; during a call the wrapper animates
- * (framer-motion, transform only) up and centers above the patient name, with a
- * z-index above the calling overlay so the backdrop never covers it.
+ * The avatar wrapper holds a single mounted pair of video loops (idle +
+ * talking). In idle it occupies the top of the stage; during a call the
+ * wrapper animates (framer-motion, transform only) up and centers above the
+ * patient name, with a z-index above the calling overlay so the backdrop
+ * never covers it.
  *
- * NOTE: position/scale come from framer-motion inline styles. CSS only owns the
- * box, transparency and the z-index baseline. The canvas keeps rendering the
- * whole time — we move the wrapper, we don't remount.
+ * NOTE: position/scale come from framer-motion inline styles. CSS only owns
+ * the box and the z-index baseline. The videos keep playing the whole time —
+ * we move the wrapper, we don't remount.
  */
 .avatarStageWrap {
   position: absolute;
   top: 0;
+  bottom: 0;
   left: 0;
-  right: 0;
-  /* 55% of the parent slot height */
-  height: 55%;
+  /* Left half of the stage — the count block sits in the right half */
+  width: 52%;
+  padding: 26px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   z-index: 2;
   pointer-events: none;
   overflow: visible;
-  transform-origin: center top;
+  transform-origin: center center;
 }
 
 /* When a call is active the wrapper must sit ABOVE the .overlay (z 9999). */
@@ -360,21 +309,34 @@
   position: fixed;
   z-index: 10001;
   top: 4vh;
+  bottom: auto;
   left: 0;
   right: 0;
+  width: auto;
   height: 38vh;
+  padding: 0;
 }
 
-.avatarCanvas {
+/* Portrait-shaped frame for the nurse video (source is 3:4) */
+.avatarVideoBox {
+  position: relative;
+  height: 100%;
+  aspect-ratio: 3 / 4;
+  margin: 0 auto;
+  border-radius: 24px;
+  overflow: hidden;
+  border: 1px solid rgba(34, 211, 238, 0.25);
+  background: var(--bg-lift);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
+.avatarVideoMedia {
   position: absolute;
   inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.avatarCanvas canvas {
-  width: 100% !important;
-  height: 100% !important;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity 0.35s ease;
 }
 
 /* ============================================================
@@ -387,9 +349,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(4, 8, 18, 0.82);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: rgba(7, 11, 20, 0.98);
 }
 
 .overlayInner {
@@ -397,15 +357,17 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* The avatar occupies the top ~42vh (4vh offset + 38vh tall), so push the
-     name/cubicle block into the lower half rather than centering vertically. */
-  justify-content: flex-end;
-  gap: 38px;
+  /* The avatar occupies the top ~42vh (4vh offset + 38vh tall); content flows
+     right below it. flex-start (not flex-end) so nothing overflows upward on
+     short viewports. */
+  justify-content: flex-start;
+  gap: 28px;
   width: 92%;
-  height: 88%;
-  padding: 48px 48px 56px;
-  /* Reserve space at the top for the avatar wrapper hovering above. */
-  padding-top: 44vh;
+  height: 100%;
+  padding: 0 48px 40px;
+  /* Reserve space at the top for the avatar wrapper hovering above
+     (4vh offset + 38vh box, scaled 1.18 from center ≈ bottom at 45.4vh). */
+  padding-top: 47vh;
   text-align: center;
 }
 
@@ -421,42 +383,27 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 56px;
-  height: 56px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
-  background: linear-gradient(135deg, rgba(34, 211, 238, 0.22), rgba(34, 211, 238, 0.05));
-  border: 2px solid rgba(34, 211, 238, 0.45);
+  background: rgba(34, 211, 238, 0.08);
+  border: 1px solid rgba(34, 211, 238, 0.4);
   color: var(--accent-cyan);
-  box-shadow: 0 0 28px rgba(34, 211, 238, 0.3);
-  animation: bellPulse 1.1s ease-in-out infinite;
-}
-
-.overlayBell {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 116px;
-  height: 116px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, rgba(34, 211, 238, 0.22), rgba(34, 211, 238, 0.05));
-  border: 2px solid rgba(34, 211, 238, 0.45);
-  color: var(--accent-cyan);
-  box-shadow: 0 0 50px rgba(34, 211, 238, 0.3);
-  animation: bellPulse 1.1s ease-in-out infinite;
+  animation: bellPulse 1.4s ease-in-out infinite;
 }
 
 @keyframes bellPulse {
-  0%, 100% { transform: scale(1); box-shadow: 0 0 50px rgba(34, 211, 238, 0.3); }
-  50% { transform: scale(1.06); box-shadow: 0 0 80px rgba(34, 211, 238, 0.5); }
+  0%, 100% { transform: scale(1); box-shadow: 0 0 28px rgba(34, 211, 238, 0.25); }
+  50% { transform: scale(1.05); box-shadow: 0 0 44px rgba(34, 211, 238, 0.4); }
 }
 
 .overlayLabel {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
-  font-size: 34px;
+  font-size: 26px;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: var(--accent-cyan);
+  color: var(--text-dim);
 }
 
 .overlayName {
@@ -467,58 +414,37 @@
   color: var(--text);
   max-width: 95%;
   word-break: break-word;
-  text-shadow: 0 0 50px rgba(34, 211, 238, 0.55);
   overflow: hidden;
-}
-
-/* moving light sweep across the name */
-.overlayName::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    105deg,
-    transparent 35%,
-    rgba(255, 255, 255, 0.45) 50%,
-    transparent 65%
-  );
-  background-size: 250% 100%;
-  animation: sweep 2.6s ease-in-out infinite;
-  pointer-events: none;
-  mix-blend-mode: screen;
-}
-
-@keyframes sweep {
-  0% { background-position: 160% 0; }
-  100% { background-position: -60% 0; }
+  /* Never let flex crush the hero name (overflow:hidden makes min-height 0) */
+  flex-shrink: 0;
 }
 
 .overlayCubicle {
   display: inline-flex;
   align-items: center;
   gap: 28px;
-  padding: 28px 64px;
-  border-radius: 28px;
-  border: 4px solid var(--accent-cyan);
-  background: rgba(34, 211, 238, 0.1);
+  padding: 24px 60px;
+  border-radius: 24px;
+  border: 2px solid rgba(34, 211, 238, 0.55);
+  background: rgba(34, 211, 238, 0.07);
   font-family: var(--font-display);
   font-weight: 700;
-  letter-spacing: 0.08em;
   color: var(--text);
-  box-shadow: 0 0 60px rgba(34, 211, 238, 0.3);
 }
 
 .overlayCubicleLabel {
-  font-size: 40px;
-  color: var(--accent-cyan);
-  letter-spacing: 0.16em;
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 26px;
+  color: var(--text-dim);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
 }
 
 .overlayCubicleNum {
   font-size: 150px;
   line-height: 1;
   color: var(--accent-cyan);
-  text-shadow: 0 0 40px rgba(34, 211, 238, 0.5);
 }
 
 /* ============================================================
@@ -529,11 +455,9 @@
   flex-direction: column;
   width: 100%;
   border-radius: 24px;
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
   overflow: hidden;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
 }
 
 .panelHead {
@@ -541,7 +465,7 @@
   align-items: center;
   gap: 12px;
   padding: 18px 22px;
-  border-bottom: 1px solid var(--glass-border);
+  border-bottom: 1px solid var(--panel-border);
 }
 
 .panelHeadIcon {
@@ -553,16 +477,12 @@
   border-radius: 11px;
 }
 
-.panelHeadIconAmber {
-  background: rgba(251, 191, 36, 0.14);
-  border: 1px solid rgba(251, 191, 36, 0.3);
-  color: var(--accent-amber);
-}
-
+/* Panel head icons are quiet — semantic color lives on the rows, not the chrome */
+.panelHeadIconAmber,
 .panelHeadIconMint {
-  background: rgba(52, 211, 153, 0.14);
-  border: 1px solid rgba(52, 211, 153, 0.3);
-  color: var(--accent-mint);
+  background: rgba(148, 197, 255, 0.06);
+  border: 1px solid var(--panel-border);
+  color: var(--text-dim);
 }
 
 .panelTitle {
@@ -586,16 +506,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-.countBadgeAmber {
-  background: rgba(251, 191, 36, 0.16);
-  border: 1px solid rgba(251, 191, 36, 0.35);
-  color: var(--accent-amber);
-}
-
+.countBadgeAmber,
 .countBadgeMint {
-  background: rgba(52, 211, 153, 0.16);
-  border: 1px solid rgba(52, 211, 153, 0.35);
-  color: var(--accent-mint);
+  background: rgba(34, 211, 238, 0.08);
+  border: 1px solid rgba(34, 211, 238, 0.25);
+  color: var(--accent-cyan);
 }
 
 .panelBody {
@@ -605,6 +520,23 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+/* On short viewports (720p TVs) a 6th row may not fit — fade the clipped
+   edge instead of cutting a row in half */
+@media (max-height: 820px) {
+  .panelBody {
+    mask-image: linear-gradient(180deg, #000 88%, transparent 100%);
+    -webkit-mask-image: linear-gradient(180deg, #000 88%, transparent 100%);
+  }
+
+  /* Tighter calling overlay so label + name + cubicle fit below the avatar */
+  .overlayInner { padding-top: 46vh; gap: 16px; }
+  .overlayLabel { font-size: 20px; }
+  .overlayBellInline { width: 42px; height: 42px; }
+  .overlayCubicle { padding: 14px 44px; gap: 20px; }
+  .overlayCubicleNum { font-size: 96px; }
+  .overlayCubicleLabel { font-size: 20px; }
 }
 
 .emptyState {
@@ -625,11 +557,15 @@
   padding: 16px 18px;
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.025);
-  border: 1px solid var(--glass-border);
-  border-left: 4px solid var(--accent-amber);
+  border: 1px solid var(--panel-border);
+  /* Neutral by default; the left edge only colors up with semantic meaning */
+  border-left: 4px solid rgba(148, 197, 255, 0.18);
 }
 
-.waitRowDeferred { background: rgba(251, 191, 36, 0.06); }
+.waitRowDeferred {
+  background: rgba(251, 191, 36, 0.05);
+  border-left-color: var(--accent-amber);
+}
 .waitRowPriority { border-left-color: var(--accent-red); }
 .waitRowRisk { border-left-color: var(--accent-cyan); }
 
@@ -681,10 +617,10 @@
   padding: 12px;
   border-radius: 12px;
   text-align: center;
-  background: rgba(251, 191, 36, 0.08);
-  border: 1px solid rgba(251, 191, 36, 0.25);
-  color: var(--accent-amber);
-  font-family: var(--font-display);
+  background: rgba(148, 197, 255, 0.05);
+  border: 1px solid var(--panel-border);
+  color: var(--text-dim);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 18px;
 }
@@ -696,8 +632,8 @@
   flex-shrink: 0;
   height: 190px;
   border-radius: 24px;
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -708,13 +644,13 @@
   align-items: center;
   gap: 10px;
   padding: 10px 20px;
-  border-bottom: 1px solid var(--glass-border);
-  font-family: var(--font-display);
+  border-bottom: 1px solid var(--panel-border);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 15px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--accent-mint);
+  color: var(--text-dim);
 }
 
 .inProgressTrack {
@@ -735,8 +671,8 @@
   min-width: 0;
   padding: 10px 14px;
   border-radius: 16px;
-  background: rgba(52, 211, 153, 0.06);
-  border: 1px solid rgba(52, 211, 153, 0.22);
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--panel-border);
 }
 
 .cubicleTag {
@@ -748,9 +684,9 @@
   flex-shrink: 0;
   padding: 4px 16px;
   border-radius: 999px;
-  background: rgba(52, 211, 153, 0.14);
-  border: 1px solid rgba(52, 211, 153, 0.3);
-  color: var(--accent-mint);
+  background: rgba(34, 211, 238, 0.08);
+  border: 1px solid rgba(34, 211, 238, 0.25);
+  color: var(--accent-cyan);
 }
 
 .cubicleTagLabel {
@@ -811,7 +747,7 @@
   justify-content: space-between;
   gap: 30px;
   padding: 0 30px;
-  border-top: 1px solid var(--glass-border);
+  border-top: 1px solid var(--panel-border);
   background: linear-gradient(0deg, rgba(13, 26, 46, 0.6), transparent);
 }
 
@@ -865,10 +801,10 @@
   gap: 9px;
   padding: 9px 18px;
   border-radius: 999px;
-  background: rgba(251, 191, 36, 0.12);
-  border: 1px solid rgba(251, 191, 36, 0.3);
-  color: var(--accent-amber);
-  font-family: var(--font-display);
+  background: rgba(148, 197, 255, 0.05);
+  border: 1px solid var(--panel-border);
+  color: var(--text-dim);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 16px;
   white-space: nowrap;
@@ -939,7 +875,7 @@
   .brandTitle { font-size: 15px; }
   .headerStatus .statusPill { display: none; }
   .clockTime { font-size: 20px; }
-  .clockDate { font-size: 10px; }
+  .clockDate { font-size: 11px; }
 
   .main {
     flex-direction: column;
@@ -972,8 +908,17 @@
   /* The calling overlay sizes the name via inline style (getNameFontSize,
      tuned for TVs) — clamp it down on phones. */
   .overlayName { font-size: 30px !important; }
-  .overlayLabel { font-size: 16px; }
+  .overlayLabel { font-size: 14px; }
   .overlayCubicle { padding: 12px 24px; gap: 12px; border-radius: 16px; }
-  .overlayCubicleLabel { font-size: 18px; }
+  .overlayCubicleLabel { font-size: 14px; }
   .overlayCubicleNum { font-size: 48px; }
+
+  /* Stacked layout: video strip on top (fixed px height), count below it.
+     The slot reserves the same height in padding so they never overlap. */
+  .avatarSlot { padding: 224px 24px 24px; justify-content: center; }
+  .avatarStageWrap { width: 100%; bottom: auto; height: 200px; padding: 14px 0 0; }
+  .avatarStageWrapCalling { position: fixed; top: 2vh; bottom: auto; left: 0; right: 0; height: 24vh; width: auto; padding: 0; }
+  .stage { min-height: 440px; }
+  .avatarVideoBox { border-radius: 16px; }
+  .overlayInner { padding-top: 28vh; gap: 20px; }
 }
