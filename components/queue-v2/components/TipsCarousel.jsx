@@ -50,6 +50,9 @@ export default function TipsCarousel({ slides, paused, intervalMs = 11000 }) {
             <img className={styles.tipImage} src={slide.image} alt="" />
           </div>
           <div className={styles.tipText}>
+            <span className={styles.tipKicker}>
+              Indicaciones para tu toma de muestra
+            </span>
             <span className={styles.tipTitle}>{slide.title}</span>
             <span className={styles.tipBody}>{slide.body}</span>
           </div>

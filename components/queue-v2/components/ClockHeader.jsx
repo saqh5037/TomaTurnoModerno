@@ -1,5 +1,11 @@
-import { Activity } from "lucide-react";
 import styles from "../styles/queueV2.module.css";
+
+/**
+ * Institutional logo. Drop the official INER emblem at
+ * /public/queue-v2/brand/iner-logo.png and point LOGO_SRC at it — no other
+ * change needed. Until then we show the Secretaría de Salud federal lockup.
+ */
+const LOGO_SRC = "/queue-v2/brand/salud-logo.png";
 
 const MONTHS = [
   "enero", "febrero", "marzo", "abril", "mayo", "junio",
@@ -22,13 +28,21 @@ export default function ClockHeader({ currentTime, paused }) {
   return (
     <header className={styles.header}>
       <div className={styles.brand}>
-        <div className={styles.brandMark}>
-          <Activity size={26} strokeWidth={2.2} />
+        <div className={styles.brandLogoCapsule}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- small local institutional asset */}
+          <img
+            className={styles.brandLogo}
+            src={LOGO_SRC}
+            alt="Secretaría de Salud"
+          />
         </div>
         <div className={styles.brandText}>
-          <span className={styles.brandTitle}>GESTIÓN DE TURNOS</span>
+          <span className={styles.brandTitle}>
+            INER · Toma de Muestras
+          </span>
           <span className={styles.brandSub}>
             Instituto Nacional de Enfermedades Respiratorias
+            {" "}&ldquo;Ismael Cosío Villegas&rdquo;
           </span>
         </div>
       </div>
