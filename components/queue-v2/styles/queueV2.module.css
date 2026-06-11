@@ -416,7 +416,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(7, 11, 20, 0.98);
+  /* Fully opaque: alpha backdrops let the waiting list ghost through and
+     collide with the patient name. Depth comes from the gradient instead. */
+  background: radial-gradient(ellipse at 50% 38%, #0c1424 0%, #070b14 62%, #04070d 100%);
 }
 
 .overlayInner {
@@ -883,24 +885,31 @@
 /* ============================================================
    AUDIO PROMPT BANNER
    ============================================================ */
+/* Floating toast below the header, centered over the tip stage (61% left
+   column) — over the photo area only, never over text. Must not cover the
+   header branding, the clock, the lists or the footer. */
 .audioPrompt {
   position: fixed;
-  top: 0;
+  top: 84px;
   left: 0;
-  right: 0;
+  right: 38vw;
+  margin: 0 auto;
+  width: fit-content;
   z-index: 10000;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: 12px;
+  padding: 14px 28px;
+  border-radius: 999px;
   cursor: pointer;
-  background: linear-gradient(180deg, rgba(34, 211, 238, 0.92), rgba(34, 211, 238, 0.78));
+  background: linear-gradient(180deg, rgba(34, 211, 238, 0.95), rgba(34, 211, 238, 0.82));
   color: #04121c;
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 18px;
   letter-spacing: 0.03em;
+  box-shadow: 0 12px 32px rgba(2, 8, 18, 0.45);
 }
 
 /* ============================================================
@@ -954,6 +963,8 @@
     gap: 12px;
     overflow-y: auto;
   }
+  /* Stacked layout: stage is full-width, so center the audio toast again */
+  .audioPrompt { top: 68px; left: 12px; right: 12px; font-size: 15px; padding: 11px 20px; }
   .left { flex: none; }
   .right { flex: none; }
   .stage { min-height: 400px; flex: none; }

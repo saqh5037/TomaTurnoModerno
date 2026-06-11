@@ -25,7 +25,7 @@ export const TIPS = [
   },
   {
     id: "ayuno",
-    image: "/queue-v2/tips/ayuno.webp",
+    image: "/queue-v2/tips/ayuno.webp?v=2",
     title: "Ayuno de 8 horas",
     body: "Si tu estudio lo requiere, no comas ni bebas (excepto agua) las 8 horas previas.",
   },

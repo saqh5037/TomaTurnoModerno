@@ -38,7 +38,11 @@ export default function QueueV2Screen({
     <div className={styles.root}>
       <div className={styles.bgScene} />
 
-      <AudioEnablePrompt visible={!audioEnabled} onEnable={onEnableAudio} />
+      {/* Hidden during a call so the pill never floats over the takeover overlay */}
+      <AudioEnablePrompt
+        visible={!audioEnabled && !announcer.currentCall}
+        onEnable={onEnableAudio}
+      />
 
       <motion.div
         className={styles.stack}
