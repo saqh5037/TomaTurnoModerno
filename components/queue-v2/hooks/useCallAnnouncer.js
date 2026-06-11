@@ -7,7 +7,10 @@ import { createFinishGate } from "./finishGate";
  * Replica la lógica de pages/turns/queue.js:
  *  - Encola pacientes de `inCallingTurns` sin interrumpir el audio en curso.
  *  - Por anuncio: campana (airport-sound.mp3 x2) -> TTS es-MX -> PUT updateCall.
- *  - Redes de seguridad: dismiss 13s, anuncio 20s, watchdog 30s.
+ *  - Redes de seguridad (en orden): anuncio 35s, dismiss 40s, watchdog 50s.
+ *    El anuncio completo (campanas ~7s + voz con "Repito" hasta ~18s + cierre 2s)
+ *    puede tomar ~27s — ningún timer puede ser menor o corta la voz a la mitad.
+ *    Con audio deshabilitado no hay anuncio que proteger: dismiss en 13s.
  *
  * SEAM PARA AVATAR 3D
  * -------------------
@@ -159,10 +162,10 @@ export function useCallAnnouncer({ mounted, audioEnabled }) {
         if (!isActive) return;
 
         let modalClosed = false;
-        const MODAL_TIMEOUT = 20000;
+        const MODAL_TIMEOUT = 35000;
         const safetyTimer = setTimeout(() => {
           if (!modalClosed && isActive) {
-            console.log("[QueueV2] Cierre por timeout de seguridad (20s)");
+            console.log("[QueueV2] Cierre por timeout de seguridad (35s)");
             modalClosed = true;
             finishCurrent(currentCall.id);
           }
@@ -224,7 +227,9 @@ export function useCallAnnouncer({ mounted, audioEnabled }) {
     };
   }, [mounted, currentCall, audioEnabled, finishCurrent]);
 
-  // E1 — Safety dismiss 13s (independiente de audioEnabled)
+  // E1 — Safety dismiss. With audio enabled it must outlive the full
+  // announcement (bells + voice + close ≈ 27s) or it cuts the voice mid
+  // sentence; with audio disabled there is no announcement to protect.
   useEffect(() => {
     if (!mounted || !currentCall) return;
     const patientId = currentCall.id;
@@ -233,11 +238,11 @@ export function useCallAnnouncer({ mounted, audioEnabled }) {
         console.log("[QueueV2] E1 safety dismiss para", patientId);
         finishCurrent(patientId);
       }
-    }, 13000);
+    }, audioEnabled ? 40000 : 13000);
     return () => clearTimeout(t);
-  }, [mounted, currentCall, finishCurrent]);
+  }, [mounted, currentCall, audioEnabled, finishCurrent]);
 
-  // E2c — Watchdog 30s (force-clear directo)
+  // E2c — Watchdog 50s (force-clear directo, último recurso)
   useEffect(() => {
     if (!mounted || !currentCall) return;
     const patientId = currentCall.id;
@@ -251,7 +256,7 @@ export function useCallAnnouncer({ mounted, audioEnabled }) {
         setAudioState("idle");
         setTtsResult(null);
       }
-    }, 30000);
+    }, 50000);
     return () => clearTimeout(t);
   }, [mounted, currentCall]);
 

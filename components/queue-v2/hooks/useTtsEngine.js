@@ -88,14 +88,15 @@ function browserSpeak(text) {
       setTimeout(() => {
         try {
           window.speechSynthesis.speak(utterance);
-          // Hard safety: 15s max, mirrors useCallAnnouncer's internal guard
+          // Hard safety: the full announcement ("Atención... Repito...") at
+          // rate 0.9 takes up to ~18s — the guard must outlive it.
           setTimeout(() => {
             if (!done) {
-              console.warn("[TtsEngine] Browser TTS 15s safety timeout");
+              console.warn("[TtsEngine] Browser TTS 25s safety timeout");
               window.speechSynthesis.cancel();
               finish();
             }
-          }, 15_000);
+          }, 25_000);
         } catch (err) {
           console.error("[TtsEngine] Browser TTS speak() threw:", err);
           finish();

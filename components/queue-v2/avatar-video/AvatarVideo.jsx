@@ -1,9 +1,41 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "../styles/queueV2.module.css";
 
-const IDLE_SRC = "/queue-v2/nurse/idle.mp4";
-const TALKING_SRC = "/queue-v2/nurse/talking.mp4";
-const POSTER_SRC = "/queue-v2/nurse/nurse-poster.jpg";
+// Bump ASSET_VERSION whenever the video files change — the query string
+// forces stale kiosk tabs to refetch instead of stalling on cached bytes.
+const ASSET_VERSION = 3;
+const IDLE_SRC = `/queue-v2/nurse/idle.mp4?v=${ASSET_VERSION}`;
+const TALKING_SRC = `/queue-v2/nurse/talking.mp4?v=${ASSET_VERSION}`;
+const POSTER_SRC = `/queue-v2/nurse/nurse-poster.jpg?v=${ASSET_VERSION}`;
+
+/** Silences longer than this pause the talking loop (seconds). */
+const SPEECH_GAP_S = 0.3;
+/** Tolerance around segment edges so the mouth doesn't stutter (seconds). */
+const SPEECH_PAD_S = 0.06;
+
+/**
+ * Collapse ElevenLabs character timestamps into [start, end] speech segments,
+ * splitting wherever the voice goes silent for longer than SPEECH_GAP_S.
+ */
+function buildSpeechSegments(alignment) {
+  const chars = alignment?.characters || [];
+  const starts = alignment?.character_start_times_seconds || [];
+  const ends = alignment?.character_end_times_seconds || [];
+  const segments = [];
+  for (let i = 0; i < chars.length; i++) {
+    if (!chars[i] || !chars[i].trim()) continue;
+    const s = starts[i];
+    const e = ends[i];
+    if (typeof s !== "number" || typeof e !== "number") continue;
+    const last = segments[segments.length - 1];
+    if (last && s - last[1] < SPEECH_GAP_S) {
+      last[1] = Math.max(last[1], e);
+    } else {
+      segments.push([s, e]);
+    }
+  }
+  return segments;
+}
 
 /**
  * Photoreal nurse avatar backed by two pre-rendered video loops.
@@ -25,17 +57,63 @@ export default function AvatarVideo({ announcer }) {
   const [failed, setFailed] = useState(false);
   const talkingRef = useRef(null);
 
-  // Each announcement restarts the talking loop so the gesture begins
-  // naturally instead of mid-phrase.
+  // Speech-pause sync: with ElevenLabs we know exactly when the voice is
+  // talking (character timestamps), so the talking loop only moves while the
+  // voice does — it freezes during silences between phrases. With browser
+  // TTS there is no timing data, so the loop just plays for the whole
+  // announcement. Outside of speaking, both videos keep playing (hidden by
+  // opacity) so the crossfade is always gapless.
   useEffect(() => {
-    if (speaking && talkingRef.current) {
-      try {
-        talkingRef.current.currentTime = 0;
-      } catch {
-        // Seeking can throw before metadata loads; the loop still plays.
-      }
+    const video = talkingRef.current;
+    if (!video) return undefined;
+
+    const resume = () => video.play().catch(() => {});
+
+    if (!speaking) {
+      resume();
+      return undefined;
     }
-  }, [speaking]);
+
+    // Each announcement restarts the talking loop so the gesture begins
+    // naturally instead of mid-phrase.
+    try {
+      video.currentTime = 0;
+    } catch {
+      // Seeking can throw before metadata loads; the loop still plays.
+    }
+
+    const { engine, audio, alignment } = announcer.ttsResult || {};
+    if (engine !== "elevenlabs" || !audio || !alignment) {
+      resume();
+      return undefined;
+    }
+
+    const segments = buildSpeechSegments(alignment);
+    if (!segments.length) {
+      resume();
+      return undefined;
+    }
+
+    let raf;
+    const tick = () => {
+      const t = audio.currentTime;
+      const inSpeech = segments.some(
+        ([s, e]) => t >= s - SPEECH_PAD_S && t <= e + SPEECH_PAD_S
+      );
+      if (inSpeech && video.paused) {
+        video.play().catch(() => {});
+      } else if (!inSpeech && !video.paused) {
+        video.pause();
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      resume();
+    };
+  }, [speaking, announcer.ttsResult]);
 
   const ensurePlaying = useCallback((event) => {
     event.currentTarget.play().catch(() => {});
