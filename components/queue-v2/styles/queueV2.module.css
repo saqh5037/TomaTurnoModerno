@@ -247,29 +247,22 @@
 /* ============================================================
    TIPS CAROUSEL (idle protagonist)
    ============================================================ */
+/* Editorial full-bleed slide: the photo fills the stage and the text sits ON
+   the image over a bottom scrim — signage hero, not a captioned stock photo */
 .tipsCarousel {
   position: relative;
-  display: flex;
-  flex-direction: column;
   width: 100%;
   height: 100%;
-  padding: 26px 30px 54px;
 }
 
 .tipSlide {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+  position: absolute;
+  inset: 0;
 }
 
 .tipImageWrap {
-  flex: 1;
-  min-height: 0;
-  border-radius: 18px;
-  overflow: hidden;
-  border: 1px solid var(--panel-border);
+  position: absolute;
+  inset: 0;
 }
 
 .tipImage {
@@ -280,27 +273,39 @@
 }
 
 .tipText {
-  flex-shrink: 0;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   text-align: left;
+  padding: 120px 38px 34px;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgba(7, 11, 20, 0.55) 38%,
+    rgba(7, 11, 20, 0.93)
+  );
 }
 
 .tipTitle {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 46px;
-  line-height: 1.1;
+  font-size: clamp(40px, 3.4vw, 64px);
+  line-height: 1.08;
   color: var(--text);
+  letter-spacing: -0.01em;
 }
 
 .tipBody {
   font-family: var(--font-body);
   font-weight: 500;
-  font-size: 27px;
-  line-height: 1.3;
-  color: var(--text-dim);
+  font-size: clamp(20px, 1.5vw, 30px);
+  line-height: 1.35;
+  color: #cbd5e1;
+  max-width: 86%;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -309,10 +314,11 @@
 
 .tipDots {
   position: absolute;
-  bottom: 22px;
-  left: 30px;
+  bottom: 30px;
+  right: 34px;
   display: flex;
   gap: 9px;
+  z-index: 1;
 }
 
 .tipDot {
@@ -893,8 +899,6 @@
    ============================================================ */
 @media (max-width: 1400px) {
   .clockTime { font-size: 30px; }
-  .tipTitle { font-size: 38px; }
-  .tipBody { font-size: 23px; }
   .waitName { font-size: 28px; }
   .turnBadge { font-size: 24px; min-width: 56px; height: 50px; }
   .cubicleName { font-size: 17px; }
@@ -929,9 +933,9 @@
   .panel { min-height: 260px; }
 
   .tipTitle { font-size: 26px; }
-  .tipBody { font-size: 17px; }
-  .tipsCarousel { padding: 16px 16px 40px; }
-  .tipDots { left: 16px; bottom: 14px; }
+  .tipBody { font-size: 16px; max-width: 100%; }
+  .tipText { padding: 60px 18px 20px; gap: 6px; }
+  .tipDots { right: 16px; bottom: 14px; }
   .waitName { font-size: 18px; }
   .turnBadge { font-size: 16px; min-width: 40px; height: 36px; padding: 0 8px; }
   .waitRow { padding: 10px 12px; gap: 10px; }
