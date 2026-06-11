@@ -927,3 +927,53 @@
   .inProgress { height: 172px; }
   .phrase { font-size: 18px; }
 }
+
+/* ============================================================
+   RESPONSIVE — small screens (phone/tablet portrait)
+   The screen is designed for TVs, but it must degrade to a
+   usable stacked layout instead of breaking.
+   ============================================================ */
+@media (max-width: 1023px) {
+  .header { padding: 0 14px; height: 56px; }
+  .brandSub { display: none; }
+  .brandTitle { font-size: 15px; }
+  .headerStatus .statusPill { display: none; }
+  .clockTime { font-size: 20px; }
+  .clockDate { font-size: 10px; }
+
+  .main {
+    flex-direction: column;
+    padding: 12px;
+    gap: 12px;
+    overflow-y: auto;
+  }
+  .left { flex: none; }
+  .right { flex: none; }
+  .stage { min-height: 400px; flex: none; }
+  .panel { min-height: 260px; }
+
+  .idleCountNum { font-size: 44px; }
+  .waitName { font-size: 18px; }
+  .turnBadge { font-size: 16px; min-width: 40px; height: 36px; padding: 0 8px; }
+  .waitRow { padding: 10px 12px; gap: 10px; }
+
+  .inProgress { height: auto; }
+  .inProgressTrack { flex-wrap: wrap; padding: 8px 10px 10px; }
+  .cubicleCard { flex: 1 1 100%; padding: 8px 10px; }
+  .cubicleName { font-size: 15px; }
+  .cubicleTagNum { font-size: 18px; }
+
+  .footer { height: auto; padding: 10px 14px; gap: 10px; }
+  .phrase { font-size: 12px; }
+  .surveyTitle { font-size: 12px; }
+  .surveySub { display: none; }
+  .footerCount { display: none; }
+
+  /* The calling overlay sizes the name via inline style (getNameFontSize,
+     tuned for TVs) — clamp it down on phones. */
+  .overlayName { font-size: 30px !important; }
+  .overlayLabel { font-size: 16px; }
+  .overlayCubicle { padding: 12px 24px; gap: 12px; border-radius: 16px; }
+  .overlayCubicleLabel { font-size: 18px; }
+  .overlayCubicleNum { font-size: 48px; }
+}

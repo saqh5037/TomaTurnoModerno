@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { Canvas } from "@react-three/fiber";
+import { ACESFilmicToneMapping } from "three";
 import AvatarModel from "./AvatarModel";
 import AvatarFallback from "./AvatarFallback";
 import useAvatarHealth from "./useAvatarHealth";
@@ -24,20 +25,25 @@ export default function Avatar3D({ announcer }) {
       <Canvas
         dpr={[1, 1.5]}
         shadows={false}
-        gl={{ alpha: true, antialias: true }}
+        gl={{
+          alpha: true,
+          antialias: true,
+          toneMapping: ACESFilmicToneMapping,
+          toneMappingExposure: 1.15,
+        }}
         camera={{ position: [0, 0.15, 0.6], fov: 42 }}
         style={{ background: "transparent" }}
       >
-        {/* Ambient fill */}
-        <ambientLight intensity={0.7} />
-        {/* Key light from slightly above-left */}
+        {/* Cinematic three-point lighting: warm key, cool fill, brand-cyan rim */}
+        <hemisphereLight args={["#cfe7ff", "#1a2740", 0.55]} />
         <directionalLight
-          position={[1.2, 2.5, 2]}
-          intensity={1.1}
+          position={[1.4, 2.2, 2.2]}
+          intensity={1.6}
+          color="#fff1e0"
           castShadow={false}
         />
-        {/* Subtle rim from the right */}
-        <directionalLight position={[-1.5, 1, -1]} intensity={0.3} />
+        <directionalLight position={[-2.2, 0.6, 1.6]} intensity={0.45} color="#bcd7ff" />
+        <directionalLight position={[0, 1.6, -2.2]} intensity={0.9} color="#22d3ee" />
 
         <Suspense fallback={null}>
           <AvatarModel announcer={announcer} />

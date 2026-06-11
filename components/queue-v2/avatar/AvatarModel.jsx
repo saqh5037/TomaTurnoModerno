@@ -108,9 +108,19 @@ export default function AvatarModel({ announcer }) {
     blinkT: 0,
   });
 
+  // Eye saccades: small random gaze shifts make the face read as alive.
+  // Driven via the LeftEye/RightEye bones (RPM rig).
+  const saccadeRef = useRef({
+    nextAt: 1.5,
+    targetYaw: 0,
+    targetPitch: 0,
+  });
+  const eyeBonesRef = useRef([]);
+
   // Gather morph meshes once on mount
   useEffect(() => {
     const meshes = [];
+    eyeBonesRef.current = [];
     scene.traverse((obj) => {
       if (
         obj.isSkinnedMesh &&
@@ -131,6 +141,9 @@ export default function AvatarModel({ announcer }) {
       if (obj.isBone && obj.name === "RightArm") obj.rotation.z = -1.4;
       if (obj.isBone && obj.name === "LeftForeArm") obj.rotation.z = 0.15;
       if (obj.isBone && obj.name === "RightForeArm") obj.rotation.z = -0.15;
+      if (obj.isBone && (obj.name === "LeftEye" || obj.name === "RightEye")) {
+        eyeBonesRef.current.push(obj);
+      }
     });
     morphMeshesRef.current = meshes;
   }, [scene]);
@@ -170,6 +183,24 @@ export default function AvatarModel({ announcer }) {
         );
       }
     }
+
+    // ── Eye saccades: quick random gaze shifts, recentering while speaking ──
+    const saccade = saccadeRef.current;
+    if (t >= saccade.nextAt) {
+      saccade.nextAt = t + 1 + Math.random() * 3; // next shift in 1-4s
+      if (speaking) {
+        // Look at the "camera" (the patient) while announcing.
+        saccade.targetYaw = 0;
+        saccade.targetPitch = 0;
+      } else {
+        saccade.targetYaw = (Math.random() - 0.5) * 0.12;
+        saccade.targetPitch = (Math.random() - 0.5) * 0.06;
+      }
+    }
+    eyeBonesRef.current.forEach((eye) => {
+      eye.rotation.y = THREE.MathUtils.lerp(eye.rotation.y, saccade.targetYaw, delta * 10);
+      eye.rotation.x = THREE.MathUtils.lerp(eye.rotation.x, saccade.targetPitch, delta * 10);
+    });
 
     // ── Blink & morph targets ───────────────────────────────────────────────
     if (meshes.length === 0) return;
@@ -220,6 +251,17 @@ export default function AvatarModel({ announcer }) {
       const blinkR = d["eyeBlinkRight"];
       if (blinkL !== undefined) influences[blinkL] = blinkValue;
       if (blinkR !== undefined) influences[blinkR] = blinkValue;
+
+      // Resting warmth: a faint smile, slightly stronger while idle.
+      const smileTarget = speaking ? 0.06 : 0.14;
+      const smileL = d["mouthSmileLeft"];
+      const smileR = d["mouthSmileRight"];
+      if (smileL !== undefined) {
+        influences[smileL] = THREE.MathUtils.lerp(influences[smileL] ?? 0, smileTarget, 0.06);
+      }
+      if (smileR !== undefined) {
+        influences[smileR] = THREE.MathUtils.lerp(influences[smileR] ?? 0, smileTarget, 0.06);
+      }
 
       // Mouth (real lip-sync — Phase 4)
       applyMouthFrame(influences, d, mouthFrame);
