@@ -1,0 +1,5 @@
+npx lint-staged
+FILES=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.(js|jsx|ts|tsx)$' | tr '\n' ' ')
+if [ -n "$FILES" ]; then
+  NODE_OPTIONS=--experimental-vm-modules npx jest --bail --findRelatedTests --passWithNoTests $FILES
+fi

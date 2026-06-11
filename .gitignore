@@ -35,3 +35,11 @@ tts-cache/
 # OS
 .DS_Store
 Thumbs.db
+
+# Agent/editor local artifacts
+.atl/
+.claude/
+.playwright-mcp/
+.claude-context.md
+tsconfig.tsbuildinfo
+public/models/*.bak
