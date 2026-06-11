@@ -19,7 +19,7 @@ export const TIPS = [
   },
   {
     id: "documentos",
-    image: "/queue-v2/tips/documentos.webp",
+    image: "/queue-v2/tips/documentos.webp?v=2",
     title: "Ten lista tu documentación",
     body: "Prepara tu identificación y tu orden médica para agilizar tu atención.",
   },
@@ -31,7 +31,7 @@ export const TIPS = [
   },
   {
     id: "hidratacion",
-    image: "/queue-v2/tips/hidratacion.webp",
+    image: "/queue-v2/tips/hidratacion.webp?v=2",
     title: "Mantente hidratado",
     body: "Toma agua simple antes de tu toma de muestra. Facilita la extracción.",
   },

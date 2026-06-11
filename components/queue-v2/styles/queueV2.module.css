@@ -276,8 +276,8 @@
   height: 100%;
   object-fit: cover;
   display: block;
-  /* Photos support the message, they don't shout it — desaturate and dim */
-  filter: saturate(0.78) brightness(0.82);
+  /* Photos support the message, they don't shout it — desaturate slightly */
+  filter: saturate(0.82) brightness(0.94);
 }
 
 /* Overall quiet veil so the photo recedes behind the information */
@@ -285,7 +285,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: rgba(7, 11, 20, 0.28);
+  background: rgba(7, 11, 20, 0.14);
 }
 
 .tipText {
