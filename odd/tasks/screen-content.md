@@ -66,11 +66,11 @@ Out: production DB, deploy to INER, producing the branded video, legacy `/turns/
   - Checks: jest.
 - [x] U4 — Announcer wiring + readiness items 4–5 · route: delegated UI writer (serial)
   - Checks: jest; Playwright script proving pause happens before the bell.
-- [ ] U5 — ContentStage, playlist hook, CallingStage integration · route: delegated UI writer (serial)
+- [x] U5 — ContentStage, playlist hook, CallingStage integration · route: delegated UI writer (serial)
   - Checks: visual loop; ordering script; long run with simulated calls.
-- [ ] U6 — Admin page, route lists, dashboard link · route: delegated UI writer (serial)
+- [x] U6 — Admin page, route lists, dashboard link · route: delegated UI writer (serial)
   - Checks: visual loop; full CRUD locally.
-- [ ] U7 — Version, release notes, deploy runbook · route: inline
+- [x] U7 — Version, release notes, deploy runbook · route: inline
   - Checks: PR open; local rollback drill.
 
 ## Open items for the owner
@@ -139,3 +139,27 @@ Not yet observed: live upload of the sample video against a running server, memo
 ### Owner decisions pending
 - Spoken text when the cubicle is missing ("Atención, paciente X... Repito... paciente X.").
 - A call that started without audio is announced once, late, if audio gets enabled mid-call. Keep?
+
+## Progress update (2026-12-10, third pass)
+
+Reviewed boundary: `9429804`. Tasks U5, U6 done; U7 in this commit.
+
+| Unit | Who | Commits | Native review | Checks observed by the orchestrator |
+|---|---|---|---|---|
+| U5 | Opus writer | `be17623`, `0b5dbe1`, `b15e024` | medium, approved (`review-1d695c6a56793c8d`) | Isolated Chromium, real sample video, 2 calls × 2 resolutions: `interrupt`/`video-paused` ~10 ms before `bell-start` in all 4 calls; content video unmounted during the call; restart from 0 with sound after grace; no console errors; media route 206 over HTTP; screenshots reviewed at 1920×1080 and 1280×720 |
+| U6 | Opus writer | `51c4873`, `9429804` | medium, approved (`review-4157a0515cfc7a36`) | Mocked session + API at 1280/768/360: no horizontal overflow; reorder 409 shows the reload notice; a Flebotomista is sent back to `/`; `npm run build:prod` compiles |
+
+End-to-end against `next start` + throwaway local Postgres (deleted afterwards): upload without token 401; real video accepted (61,803 ms, inactive, content-addressed); duplicate 409; PNG declared as MP4 415; image accepted; activate, reorder, playlist in the new order, `If-None-Match` 304; 117 MB / 25 min video rejected `TOO_LONG` after being streamed (RSS 235 → 292 MB, short sampling window); config merge; audit rows written (CREATE 2, UPDATE 3, REORDER 1); `.incoming/` empty at the end.
+
+Not done: test on a real INER TV; long soak run; `prisma migrate deploy` against a copy of production.
+
+### Advisories carried forward (U5, U6)
+- Hook wiring (`usePlayback.js:66-91`) has no unit test (covered by the browser proof only); stage layer height (`CallingStage.jsx:52-59`); playlist status reporting (`useScreenPlaylist.js:48-51`).
+- `pages/admin/screen-content.js:264-276` and `components/ProtectedRoute.js:37` (informational warnings).
+
+### Owner decisions pending (added)
+- Tips or empty stage during the grace wait (today: tips).
+- Retry with sound when the browser blocks audible autoplay (today: stays muted for the session).
+- Supervisors now see the "Administración" row on the dashboard with only the "Pantalla de espera" button.
+- Warn when an uploaded video has no audio track?
+- The poster PDF renders as ONE wide image with both posters; the client asked for two images: needs cropping.
