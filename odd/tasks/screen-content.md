@@ -54,17 +54,17 @@ Out: production DB, deploy to INER, producing the branded video, legacy `/turns/
   - Rebase onto `origin/fix/investigacion-reportes-20260505`.
   - Checks: `npm test`, `npm run build`.
 - [x] U0b — Review correction: stop the ElevenLabs voice when a call ends early (readiness item 4) · route: inline (designed from two files already read; surgical)
-- [ ] U0c — Readiness follow-ups from the review advisories (see "Review advisories") · route: delegated UI writer, with U4
-- [ ] U1 — Shared layer, lands alone · route: delegated writer (schema, migration, contracts, auth helpers, middleware matcher)
+- [x] U0c — Readiness follow-ups from the review advisories (see "Review advisories") · route: delegated UI writer, with U4
+- [x] U1 — Shared layer, lands alone · route: delegated writer (schema, migration, contracts, auth helpers, middleware matcher)
   - Checks: `npx prisma validate`, migration SQL applied twice on local DB, jest, build.
   - Verify two unproven premises: middleware buffers non-GET bodies in Next 15.0.3; deploy scripts re-clone the app dir.
-- [ ] U2a — Backend read path (Codex worktree): range, magic bytes, MP4 probe, storage, playlist and media routes
+- [x] U2a — Backend read path (Codex worktree): range, magic bytes, MP4 probe, storage, playlist and media routes
   - Checks: jest; `curl` Range → 206; ETag → 304.
-- [ ] U2b — Backend write path (Codex worktree): upload, replace, CRUD, order, config
+- [x] U2b — Backend write path (Codex worktree): upload, replace, CRUD, order, config
   - Checks: jest; sample video upload; stable memory on a 100 MB upload; audit rows.
-- [ ] U3 — Playback logic (Kimi worktree, parallel with U2): `playbackMachine.js`, `planIngest.js`, tests
+- [x] U3 — Playback logic (Kimi worktree, parallel with U2): `playbackMachine.js`, `planIngest.js`, tests
   - Checks: jest.
-- [ ] U4 — Announcer wiring + readiness items 4–5 · route: delegated UI writer (serial)
+- [x] U4 — Announcer wiring + readiness items 4–5 · route: delegated UI writer (serial)
   - Checks: jest; Playwright script proving pause happens before the bell.
 - [ ] U5 — ContentStage, playlist hook, CallingStage integration · route: delegated UI writer (serial)
   - Checks: visual loop; ordering script; long run with simulated calls.
@@ -107,3 +107,35 @@ Lower priority: asset version drift, duplicated audio unlock/reset, stale docs, 
 ## Next step
 
 U1 on branch `feature/screen-content` (stacked on `feature/queue-v2-redesign`); review U3 when Kimi reports.
+
+## Progress update (2026-12-10, second pass)
+
+Reviewed boundary: `d723c89` (every commit up to it is covered by an acknowledged native review).
+
+| Unit | Who | Commits | Native review | Checks observed by the orchestrator |
+|---|---|---|---|---|
+| U1 | Opus writer | `b282819`, `487731d` | high, 4 lenses, approved (`review-4ffb796d9a3d9c2c`) | 115 new tests pass; matcher present in the build manifest |
+| U3 | Kimi (1 correction round) | `3945719`, `d942d2b`, `d489949`, `e9e8ca9`, merge `aead808` | medium, approved | 34 tests pass; diff read; first delivery rejected (H1 kill switch lost, H2 playlist during grace/call) |
+| U4 + U0c | Opus writer | `6320ddd`, `cd41c9f`, `e5beda7` | medium, approved (`review-067d0ffca6e64483`) | 53 targeted tests pass |
+| U2a + U2b | Codex (commits made by the orchestrator: sandbox could not write the git index) | `7ac4db6`, `99522bd`, `d328ab1`, `773679b`, merge `d723c89` | medium, approved (`review-c548b1191f5c258d`) | 156 screen-content tests pass; eslint clean; MP4 probe on the real sample video: avc1/mp4a, 61,803 ms, fast-start |
+
+Full suite at `d723c89`: 496 pass, 5 fail (`labsisTubeMapping`, pre-existing).
+
+Not yet observed: live upload of the sample video against a running server, memory while uploading 100 MB, `curl` Range → 206 over HTTP (handler-level tests only), pause-before-bell measured in a browser.
+
+### Contract for U5 (from U4)
+- `useCallAnnouncer({ onCallStart, onCallEnd })`, wired in `pages/turns/queue-v2.js`.
+- `onCallStart(call)` fires synchronously before `setCurrentCall` and again as the first statement of the bell sequence; 1–3 times per call; must be idempotent for the consumer. Chained calls fire `onCallStart(B)` with no `onCallEnd` in between.
+- `onCallEnd({ reason })` fires once when the announcer goes idle with an empty queue.
+- The playlist endpoint returns `{ config: { enabled, graceSeconds, ... }, items }`; `normalizePlaylist` expects the flat `{ enabled, graceMs, items }`: the playlist hook adapts it.
+
+### Advisories carried forward (non-blocking)
+- U1: audit IP is spoofable through `x-forwarded-for`; upload routes have no rate limit (auth only); extension list duplicated in `STORED_FILE_NAME_PATTERN`.
+- U4: a failed `updateCall` PUT is suppressed for 20 s (`useCallAnnouncer.js:129-138`); hook wiring has no test; long cubicle name truncation.
+- U2: file is published before the DB transaction commits, so a failed commit can leave an unreferenced file (`adminRepo.js:74-75`); `sweepIncoming` is never called; upload lock is process-local (fine with one PM2 process).
+- Not implemented, need an owner decision: kiosk reload during an outage; `/api/tts/announce` is unauthenticated; patient name sent to ElevenLabs.
+- Security, outside this feature: `deploy_production.sh:16` holds an SSH password in plain text in a public repository. Rotate it.
+
+### Owner decisions pending
+- Spoken text when the cubicle is missing ("Atención, paciente X... Repito... paciente X.").
+- A call that started without audio is announced once, late, if audio gets enabled mid-call. Keep?
