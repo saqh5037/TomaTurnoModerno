@@ -43,3 +43,7 @@ Thumbs.db
 .claude-context.md
 tsconfig.tsbuildinfo
 public/models/*.bak
+
+# Local QA captures and raw media (may contain patient data; never commit)
+screenshots/
+_material/

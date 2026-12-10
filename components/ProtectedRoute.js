@@ -18,6 +18,7 @@ const PUBLIC_ROUTES = [
   '/turns/queue-v2',
   '/turns/queue_video',
   '/turns/queue-tv',
+  '/queue-v2-demo',
   '/announce',
   '/satisfaction-survey'
 ];
