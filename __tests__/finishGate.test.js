@@ -20,6 +20,12 @@ describe("createFinishGate", () => {
     expect(gate.begin(undefined, undefined)).toBe(false);
   });
 
+  test("an id of 0 is a real patient (R3-falsy-id-zero)", () => {
+    const gate = createFinishGate();
+    expect(gate.begin(0, 0)).toBe(true);
+    expect(gate.begin(0, 0)).toBe(false); // in flight
+  });
+
   test("rejects a stale finish: caller targets a patient already promoted", () => {
     const gate = createFinishGate();
     // E1 fired for A, queue promoted to B. The late normal-flow call still

@@ -41,14 +41,15 @@ describe("planIngest", () => {
     });
   });
 
-  test("filters queued turns from the rest when starting", () => {
+  test("idle with a queued patient promotes the queue and enqueues only new turns", () => {
+    // Previously this started turn 1 ahead of the already-queued turn 2 (FIFO
+    // break); with the queued id repeated it started a duplicate (R3).
     const turns = [patient(1), patient(2), patient(3)];
     const state = { currentCallId: null, isCalling: false, queueIds: [2] };
 
     expect(planIngest(state, turns, false)).toEqual({
-      action: "start",
-      start: turns[0],
-      enqueue: [turns[2]],
+      action: "promote",
+      enqueue: [turns[0], turns[2]],
     });
   });
 
@@ -60,5 +61,63 @@ describe("planIngest", () => {
   test("does not enqueue patients already waiting in the queue", () => {
     const state = { currentCallId: 1, isCalling: true, queueIds: [2, 3] };
     expect(planIngest(state, [patient(2), patient(3)], false)).toEqual({ action: "none" });
+  });
+
+  describe("R3-falsy-id-zero: an id of 0 is a real id", () => {
+    test("does not re-enqueue the active patient whose id is 0", () => {
+      const state = { currentCallId: 0, isCalling: true, queueIds: [] };
+      expect(planIngest(state, [patient(0)], false)).toEqual({ action: "none" });
+    });
+
+    test("does not treat a current call with id 0 as idle", () => {
+      const state = { currentCallId: 0, isCalling: false, queueIds: [] };
+      expect(planIngest(state, [patient(0), patient(1)], false)).toEqual({
+        action: "enqueue",
+        enqueue: [patient(1)],
+      });
+    });
+
+    test("does not enqueue a queued patient whose id is 0", () => {
+      const state = { currentCallId: 1, isCalling: true, queueIds: [0] };
+      expect(planIngest(state, [patient(0)], false)).toEqual({ action: "none" });
+    });
+  });
+
+  describe("R3-start-not-deduped: the started call is never a queued patient", () => {
+    test("idle with a waiting queue promotes the queue head instead of starting a duplicate", () => {
+      const state = { currentCallId: null, isCalling: false, queueIds: [1] };
+      expect(planIngest(state, [patient(1), patient(2)], false)).toEqual({
+        action: "promote",
+        enqueue: [patient(2)],
+      });
+    });
+
+    test("idle with a waiting queue and nothing new still promotes (queue never stalls)", () => {
+      const state = { currentCallId: null, isCalling: false, queueIds: [1] };
+      expect(planIngest(state, [patient(1)], false)).toEqual({ action: "promote", enqueue: [] });
+    });
+  });
+
+  describe("R3-intra-batch-dupes: one poll batch with the same patient twice", () => {
+    test("starts once and enqueues each other patient once", () => {
+      const turns = [patient(1), patient(1), patient(2), patient(2)];
+      expect(planIngest(idle, turns, false)).toEqual({
+        action: "start",
+        start: turns[0],
+        enqueue: [turns[2]],
+      });
+    });
+
+    test("enqueues a duplicated addition once while a call is active", () => {
+      const state = { currentCallId: 5, isCalling: true, queueIds: [] };
+      expect(planIngest(state, [patient(2), patient(2)], false)).toEqual({
+        action: "enqueue",
+        enqueue: [patient(2)],
+      });
+    });
+  });
+
+  test("ignores turns without an id", () => {
+    expect(planIngest(idle, [{ patientName: "No id" }, null], false)).toEqual({ action: "none" });
   });
 });
