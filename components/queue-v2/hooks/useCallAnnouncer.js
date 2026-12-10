@@ -1,6 +1,21 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { speakAndWait } from "./useTtsEngine";
 import { createFinishGate } from "./finishGate";
+import { planIngest } from "./planIngest";
+import { shouldAnnounce } from "./announceGuard";
+import { createRecentFinishes } from "./recentFinishes";
+import { putUpdateCall } from "./updateCall";
+import { buildAnnouncementText } from "./announcementText";
+
+/** Invoke a consumer callback without letting its errors reach the announcer. */
+function notify(callback, name, ...args) {
+  if (typeof callback !== "function") return;
+  try {
+    callback(...args);
+  } catch (err) {
+    console.error(`[QueueV2] ${name} consumer failed:`, err);
+  }
+}
 
 /**
  * Anunciador de llamados con cola FIFO anti-interrupción.
@@ -26,8 +41,19 @@ import { createFinishGate } from "./finishGate";
  *                  Cuando engine === 'browser', audio y alignment son undefined.
  * El avatar solo lee estos valores. No necesita conocer la cola interna
  * ni los timeouts.
+ *
+ * CALL HOOK-OUTS (screen content, U5)
+ * -----------------------------------
+ *  - onCallStart(call): fired synchronously BEFORE the state update that leads
+ *    to the bell (ingest start, queue promotion) and again as the first
+ *    statement of the bell/voice sequence. It can fire more than once for the
+ *    same call; consumers must be idempotent. No await or timer precedes it.
+ *  - onCallEnd({ reason }): fired once when the announcer returns to idle with
+ *    nothing queued. reason: "finished" | "paused" | "watchdog".
+ * Both are read through refs, so a new function identity never re-runs an
+ * effect. A consumer error is logged and the call proceeds.
  */
-export function useCallAnnouncer({ mounted, audioEnabled }) {
+export function useCallAnnouncer({ mounted, audioEnabled, onCallStart, onCallEnd }) {
   const [currentCall, setCurrentCall] = useState(null);
   const [speaking, setSpeaking] = useState(false);
   const [audioState, setAudioState] = useState("idle"); // idle | ringing | speaking | closing
@@ -37,28 +63,55 @@ export function useCallAnnouncer({ mounted, audioEnabled }) {
 
   const queueRef = useRef([]); // cola FIFO de pacientes pendientes
   const currentCallIdRef = useRef(null);
+  const currentCallRef = useRef(null);
   const isCallingRef = useRef(false);
+  // Call whose bell sequence already started; guards against replays.
+  const announcedCallRef = useRef(null);
   const finishGateRef = useRef(null);
   if (finishGateRef.current === null) finishGateRef.current = createFinishGate();
+  // Calls just finished; a stale or out-of-order poll must not announce them again.
+  const recentFinishesRef = useRef(null);
+  if (recentFinishesRef.current === null) recentFinishesRef.current = createRecentFinishes();
+
+  const onCallStartRef = useRef(onCallStart);
+  const onCallEndRef = useRef(onCallEnd);
+  onCallStartRef.current = onCallStart;
+  onCallEndRef.current = onCallEnd;
+
+  // ---- Transitions ----
+  const startCall = useCallback((patient) => {
+    // Content must stop before anything can ring: notify first, then update.
+    notify(onCallStartRef.current, "onCallStart", patient);
+    currentCallIdRef.current = patient.id;
+    currentCallRef.current = patient;
+    isCallingRef.current = true;
+    setCurrentCall(patient);
+    setSpeaking(false);
+    setAudioState("ringing");
+    setTtsResult(null); // clear previous announcement data
+  }, []);
+
+  const goIdle = useCallback((reason) => {
+    const wasActive = currentCallIdRef.current != null || isCallingRef.current;
+    currentCallIdRef.current = null;
+    currentCallRef.current = null;
+    isCallingRef.current = false;
+    setCurrentCall(null);
+    setSpeaking(false);
+    setAudioState("idle");
+    setTtsResult(null);
+    if (wasActive) notify(onCallEndRef.current, "onCallEnd", { reason });
+  }, []);
 
   // ---- Promoción FIFO ----
-  const promoteNext = useCallback(() => {
-    const next = queueRef.current.shift() || null;
-    if (next) {
-      currentCallIdRef.current = next.id;
-      isCallingRef.current = true;
-      setCurrentCall(next);
-      setAudioState("ringing");
-      setTtsResult(null); // clear previous announcement data
-    } else {
-      currentCallIdRef.current = null;
-      isCallingRef.current = false;
-      setCurrentCall(null);
-      setSpeaking(false);
-      setAudioState("idle");
-      setTtsResult(null);
-    }
-  }, []);
+  const promoteNext = useCallback(
+    (reason = "finished") => {
+      const next = queueRef.current.shift() || null;
+      if (next) startCall(next);
+      else goIdle(reason);
+    },
+    [startCall, goIdle]
+  );
 
   // ---- updateCall + avanzar cola ----
   // Callers MUST pass the id of the patient they intend to finish; the gate
@@ -70,18 +123,20 @@ export function useCallAnnouncer({ mounted, audioEnabled }) {
       const gate = finishGateRef.current;
       const finished = currentCallIdRef.current;
       if (!gate.begin(finished, expectedId)) return;
+      const finishedCall = currentCallRef.current;
+      // Mark before and after the PUT: polls that left before the server
+      // committed isCalled=true must not bring this call back.
+      recentFinishesRef.current.mark(finishedCall, Date.now());
       setAudioState("closing");
-      try {
-        const response = await fetch("/api/queue/updateCall", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: finished, isCalled: true }),
-        });
-        if (!response.ok) throw new Error("Error al actualizar el estado del paciente.");
-      } catch (err) {
-        console.error("[QueueV2] Error al actualizar estado:", err);
+      const result = await putUpdateCall(finished);
+      if (!result.ok) {
+        console.error(
+          "[QueueV2] Error al actualizar estado:",
+          result.timedOut ? "timeout" : result.error || result.status
+        );
       }
-      // The 30s watchdog may have force-cleared the call while we awaited.
+      recentFinishesRef.current.mark(finishedCall, Date.now());
+      // The 50s watchdog may have force-cleared the call while we awaited.
       if (gate.shouldPromote(currentCallIdRef.current, finished)) {
         promoteNext();
       }
@@ -94,40 +149,54 @@ export function useCallAnnouncer({ mounted, audioEnabled }) {
    * Recibe el array inCallingTurns del polling. Encola sin interrumpir.
    * `paused` limpia todo el estado de audio.
    */
-  const ingest = useCallback((inCallingTurns, paused) => {
-    if (paused) {
-      queueRef.current = [];
-      currentCallIdRef.current = null;
-      isCallingRef.current = false;
-      setCurrentCall(null);
-      setSpeaking(false);
-      setAudioState("idle");
-      setTtsResult(null);
-      return;
-    }
-    if (!inCallingTurns || inCallingTurns.length === 0) return;
+  const ingest = useCallback(
+    (inCallingTurns, paused) => {
+      const plan = planIngest(
+        {
+          currentCallId: currentCallIdRef.current,
+          isCalling: isCallingRef.current,
+          queueIds: queueRef.current.map((p) => p.id),
+          finishedKeys: recentFinishesRef.current.keys(Date.now()),
+        },
+        inCallingTurns,
+        paused
+      );
 
-    const seen = new Set(
-      [currentCallIdRef.current, ...queueRef.current.map((p) => p.id)].filter(Boolean)
-    );
-    const additions = inCallingTurns.filter((p) => !seen.has(p.id));
-
-    if (!isCallingRef.current && !currentCallIdRef.current) {
-      // No hay audio activo: empezar con el primero, encolar el resto.
-      const [first, ...rest] = inCallingTurns;
-      queueRef.current.push(...rest.filter((p) => !seen.has(p.id)));
-      currentCallIdRef.current = first.id;
-      isCallingRef.current = true;
-      setCurrentCall(first);
-      setAudioState("ringing");
-    } else if (additions.length) {
-      queueRef.current.push(...additions);
-    }
-  }, []);
+      switch (plan.action) {
+        case "reset":
+          queueRef.current = [];
+          goIdle("paused");
+          return;
+        case "start":
+          // No hay audio activo: empezar con el primero, encolar el resto.
+          queueRef.current.push(...plan.enqueue);
+          startCall(plan.start);
+          return;
+        case "promote":
+          queueRef.current.push(...plan.enqueue);
+          promoteNext();
+          return;
+        case "enqueue":
+          queueRef.current.push(...plan.enqueue);
+          return;
+        default:
+      }
+    },
+    [goIdle, startCall, promoteNext]
+  );
 
   // ---- Ciclo de anuncio (campana -> voz -> updateCall) ----
   useEffect(() => {
-    if (!mounted || !currentCall || !audioEnabled) return;
+    if (
+      !shouldAnnounce({
+        mounted,
+        audioEnabled,
+        call: currentCall,
+        announcedCall: announcedCallRef.current,
+      })
+    ) {
+      return;
+    }
     console.log("[QueueV2] Anuncio activado para:", currentCall.patientName);
 
     let isActive = true;
@@ -137,6 +206,7 @@ export function useCallAnnouncer({ mounted, audioEnabled }) {
 
     const run = async () => {
       try {
+        notify(onCallStartRef.current, "onCallStart", currentCall);
         setAudioState("ringing");
         audio = new Audio("/airport-sound.mp3");
         audio.volume = 1.0;
@@ -150,10 +220,15 @@ export function useCallAnnouncer({ mounted, audioEnabled }) {
 
         for (let bell = 0; bell < 2 && isActive; bell++) {
           audio.currentTime = 0;
-          const p = audio.play();
-          if (p !== undefined) {
-            await p.catch((err) => console.warn("[QueueV2] Audio bloqueado:", err));
-          }
+          if (bell === 0 && window.__screenContentTrace) window.__screenContentTrace.push({ t: performance.now(), event: "bell-start" });
+          // Promise.resolve also covers browsers whose play() returns undefined.
+          await Promise.resolve(audio.play()).catch((err) =>
+            console.warn("[QueueV2] Audio bloqueado:", err)
+          );
+          // Mark the call as announced once its first bell started. A
+          // StrictMode remount cancels the run before this point and must still
+          // announce; an audioEnabled toggle after it must not replay the call.
+          if (bell === 0 && isActive) announcedCallRef.current = currentCall;
           if (bell < 1 && isActive) {
             await new Promise((resolve) => {
               audio.onended = resolve;
@@ -179,8 +254,7 @@ export function useCallAnnouncer({ mounted, audioEnabled }) {
           try {
             setSpeaking(true);
             setAudioState("speaking");
-            const cubiculoName = currentCall.cubicleName || "uno";
-            const messageText = `Atención, paciente ${currentCall.patientName}, favor de dirigirse al cubículo número ${cubiculoName}... Repito... paciente ${currentCall.patientName}, cubículo número ${cubiculoName}.`;
+            const messageText = buildAnnouncementText(currentCall);
             const result = await speakAndWait(messageText, {
               // The call may end while the audio is still being fetched; a
               // cancelled run must not start speaking over the next call.
@@ -257,23 +331,20 @@ export function useCallAnnouncer({ mounted, audioEnabled }) {
     return () => clearTimeout(t);
   }, [mounted, currentCall, audioEnabled, finishCurrent]);
 
-  // E2c — Watchdog 50s (force-clear directo, último recurso)
+  // E2c — Watchdog 50s (force-clear directo, último recurso). It advances the
+  // FIFO instead of only clearing: leaving patients queued while idle made the
+  // next poll start a patient that was still queued (announced twice).
   useEffect(() => {
     if (!mounted || !currentCall) return;
     const patientId = currentCall.id;
     const t = setTimeout(() => {
       if (currentCallIdRef.current === patientId) {
         console.warn("[QueueV2] E2c watchdog: force-clear de", patientId);
-        currentCallIdRef.current = null;
-        isCallingRef.current = false;
-        setCurrentCall(null);
-        setSpeaking(false);
-        setAudioState("idle");
-        setTtsResult(null);
+        promoteNext("watchdog");
       }
     }, 50000);
     return () => clearTimeout(t);
-  }, [mounted, currentCall]);
+  }, [mounted, currentCall, promoteNext]);
 
   return {
     ingest,

@@ -442,6 +442,35 @@
 }
 
 /* ============================================================
+   SCREEN CONTENT (idle educational videos / images)
+   ============================================================ */
+/* Tips and content are stacked layers that always fill the stage, so
+   switching between them never changes the stage size (no layout shift). */
+.stageLayer {
+  position: absolute;
+  inset: 0;
+}
+
+.contentStage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/* 16:9 (or any) media is letterboxed on the stage background: never cropped
+   or stretched, the bars show the panel color. */
+.contentMedia {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: transparent;
+}
+
+/* ============================================================
    AVATAR VIDEO (calling only)
    ============================================================ */
 

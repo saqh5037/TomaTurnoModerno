@@ -179,6 +179,31 @@ model LabsisInboundLog {
   @@index([createdAt])
 }
 
+// Educational content (video/image) shown on the queue-v2 waiting-room screen during idle time.
+// createdBy/updatedBy keep the user id without a relation, like SystemState.updatedBy.
+model ScreenContentItem {
+  id           Int      @id @default(autoincrement())
+  kind         String
+  title        String
+  originalName String
+  fileName     String   @unique
+  mimeType     String
+  sizeBytes    Int
+  sha256       String
+  durationMs   Int?
+  width        Int?
+  height       Int?
+  imageSeconds Int?
+  sortOrder    Int      @default(0)
+  active       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  createdBy    Int?
+  updatedBy    Int?
+
+  @@index([active, sortOrder])
+}
+
 enum CubicleType {
   GENERAL
   SPECIAL

@@ -31,6 +31,7 @@ export default function QueueV2Screen({
   phrase,
   audioEnabled,
   onEnableAudio,
+  content,
 }) {
   const overflowCount = Math.max(0, pendingTurns.length - 6);
 
@@ -58,7 +59,7 @@ export default function QueueV2Screen({
 
         <div className={styles.main}>
           <motion.div className={styles.left} variants={reveal}>
-            <CallingStage announcer={announcer} />
+            <CallingStage announcer={announcer} content={content} />
             <InProgressGrid inProgressTurns={inProgressTurns} />
           </motion.div>
 

@@ -25,7 +25,7 @@ export function createFinishGate() {
      * @returns {boolean} true if the caller may proceed with the finish
      */
     begin(currentId, expectedId) {
-      if (!currentId) return false;
+      if (currentId == null) return false;
       if (expectedId != null && expectedId !== currentId) return false;
       if (inFlight === currentId) return false;
       inFlight = currentId;
