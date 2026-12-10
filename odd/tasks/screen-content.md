@@ -48,11 +48,13 @@ Out: production DB, deploy to INER, producing the branded video, legacy `/turns/
 
 ## Tasks
 
-- [ ] U0 — Branch hygiene and readiness items 1–3 · route: inline (mechanical, 4 small files)
+- [x] U0 — Branch hygiene and readiness items 1–3 · route: inline (mechanical, 4 small files)
   - Commit pending visual polish; ignore `screenshots/` and `_material/`.
   - Demo page returns 404 in production; `/turns/queue-v2` added to AuthContext public routes.
   - Rebase onto `origin/fix/investigacion-reportes-20260505`.
   - Checks: `npm test`, `npm run build`.
+- [x] U0b — Review correction: stop the ElevenLabs voice when a call ends early (readiness item 4) · route: inline (designed from two files already read; surgical)
+- [ ] U0c — Readiness follow-ups from the review advisories (see "Review advisories") · route: delegated UI writer, with U4
 - [ ] U1 — Shared layer, lands alone · route: delegated writer (schema, migration, contracts, auth helpers, middleware matcher)
   - Checks: `npx prisma validate`, migration SQL applied twice on local DB, jest, build.
   - Verify two unproven premises: middleware buffers non-GET bodies in Next 15.0.3; deploy scripts re-clone the app dir.
@@ -77,10 +79,31 @@ Out: production DB, deploy to INER, producing the branded video, legacy `/turns/
 - Confirm delivery strategy (feature-branch-chain vs single PR).
 - SSH key for the INER server no longer authenticates from this machine.
 
+## Review advisories (non-blocking, from lineage review-1e4fe1744e13ce54)
+
+To handle before launch (U0c / U4) unless the owner decides otherwise:
+- R3-stale-poll-reannounce / R4-out-of-order-poll-reannounce: an in-flight or out-of-order poll can re-announce a patient that was just finished.
+- R4-watchdog-leaves-queue-duplicate: the 50 s watchdog clears the current call but leaves the queue; `updateCall` has no timeout.
+- R4-reload-on-outage-strands-kiosk: reloading during an outage leaves the TV on the browser error page.
+- R2-default-cubicle-uno: voice says "cubículo uno" when the cubicle name is missing while the screen shows "-".
+- R3-tts-length-backoff: a long patient name gets a 400 and triggers the 60 s ElevenLabs backoff for everyone.
+- R1-tts-unauth-cost-abuse: `/api/tts/announce` spends the ElevenLabs key on any caller-supplied text, unauthenticated.
+- R1-tts-patient-name-third-party: owner decision (see open items).
+- R3-framer-major-bump: framer-motion 6 → 11 app-wide. No removed v6 API is used in the repo (searched), build passes; other screens still need a visual smoke test.
+Lower priority: asset version drift, duplicated audio unlock/reset, stale docs, unused gltf devDependencies, announcer without tests.
+
 ## Progress and evidence
 
-(none yet)
+- 2026-12-10 U0: commits `polish(queue-v2): design tokens…` and `chore(queue-v2): QA demo page hidden in production…` (d2bcad3 after rebase).
+  Rebased onto `origin/fix/investigacion-reportes-20260505` with no conflicts.
+  `npm run build:prod`: success, `/turns/queue-v2` built. `npm test`: 201/206; the 5 failures are
+  `__tests__/labsisTubeMapping.test.js`, whose sources are identical to the production branch (not re-run there).
+- 2026-12-10 U0b: commit 7422216 `fix(queue-v2): stop the ElevenLabs voice when a call ends early`.
+  RED observed (2/2 failing) then GREEN: `npm test -- __tests__/ttsEngineCancel.test.js __tests__/finishGate.test.js` → 10 passed. ESLint clean.
+- Review: tier high, consent granted by the owner, four lenses, one correction (R3-cleanup-el-audio),
+  targeted validation → approved, acknowledged (authority burned). Reviewed boundary: 7422216.
+- U3 launched on worktree `../toma-turno-playback` (branch `feat/screen-content-playback`), Kimi k3.1-pro; ahead of U1 because it is pure logic with no schema dependency.
 
 ## Next step
 
-U0.
+U1 on branch `feature/screen-content` (stacked on `feature/queue-v2-redesign`); review U3 when Kimi reports.
