@@ -58,11 +58,16 @@ export function middleware(request: NextRequest) {
   return response;
 }
 
+// Next 15.0.3 buffers the whole body of a non-GET request that matches the middleware
+// (server/body-streams.js cloneBodyStream/finalize) before the route handler runs, so
+// streamed uploads and streamed media must never match. Both entries must exclude them:
+// a path left out of one entry is still matched by the other.
+// Behavior is pinned by __tests__/middlewareMatcher.test.js.
 export const config = {
   matcher: [
-    // Aplicar a todas las rutas API
-    '/api/:path*',
-    // Excluir archivos estáticos y _next
-    '/((?!_next/static|_next/image|favicon.ico).*)',
+    // API routes (rate limit + security headers), except the screen-content uploads
+    '/api/((?!admin/screen-content/upload/?$|admin/screen-content/[^/]+/replace/?$).*)',
+    // Everything else except static assets, /api/ (covered above) and /media/ (streamed files)
+    '/((?!_next/static|_next/image|favicon.ico|api/|media/).*)',
   ],
 };
