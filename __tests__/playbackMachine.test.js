@@ -78,14 +78,14 @@ describe("playbackMachine", () => {
   test("disables playback during a call and falls back after grace", () => {
     const playing = load(createInitialState(0), [image(1)], { graceMs: 100 });
     const interrupted = startCall(playing, 10);
-    const disabled = load(interrupted, [image(1)], { enabled: false });
+    const disabled = load(interrupted, [image(1)], { enabled: false, graceMs: 100 });
     const grace = endCall(disabled, 20);
 
     expect(disabled.mode).toBe(MODES.INTERRUPTED);
     expect(grace.mode).toBe(MODES.GRACE);
-    expect(reduce(grace, { type: "GRACE_ELAPSED", now: 119 })).toBe(grace);
+    expect(reduce(grace, { type: "GRACE_ELAPSED", now: grace.graceUntil - 1 })).toBe(grace);
 
-    const fallback = reduce(grace, { type: "GRACE_ELAPSED", now: 120 });
+    const fallback = reduce(grace, { type: "GRACE_ELAPSED", now: grace.graceUntil });
     expect(fallback.mode).toBe(MODES.FALLBACK);
     expect(selectCurrent(fallback)).toBeNull();
   });
@@ -332,7 +332,130 @@ describe("playbackMachine", () => {
         expect(state.mode).not.toBe(MODES.PLAYING);
         expect(selectCurrent(state)).toBeNull();
       }
+      if (!state.enabled) expect(state.mode).not.toBe(MODES.PLAYING);
       if (state.mode !== MODES.PLAYING) expect(selectCurrent(state)).toBeNull();
     }
+  });
+});
+
+describe("playbackMachine review round 1 regressions", () => {
+  test("keeps the module disabled after a call ends during fallback (H1)", () => {
+    let state = load(createInitialState(0), [image(1), image(2)], { enabled: false });
+    expect(state.mode).toBe(MODES.FALLBACK);
+
+    state = startCall(state, 10);
+    state = endCall(state, 20);
+    expect(state.mode).toBe(MODES.GRACE);
+
+    state = reduce(state, { type: "GRACE_ELAPSED", now: state.graceUntil });
+    expect(state.mode).toBe(MODES.FALLBACK);
+    expect(selectCurrent(state)).toBeNull();
+  });
+
+  test("never retries into playback while the module is disabled (H1)", () => {
+    let state = load(createInitialState(0), [image(1)]);
+    state = reduce(state, { type: "MEDIA_ERROR", token: state.playToken, now: 0 });
+    expect(state.mode).toBe(MODES.FALLBACK);
+
+    state = load(state, [image(1)], { enabled: false });
+    expect(state.mode).toBe(MODES.FALLBACK);
+
+    state = reduce(state, { type: "RETRY_TICK", now: 300000 });
+    expect(state.mode).toBe(MODES.FALLBACK);
+    expect(selectCurrent(state)).toBeNull();
+  });
+
+  test("a disabled playlist pending from a call never resumes playback (H1)", () => {
+    let state = load(createInitialState(0), [image(1)], { graceMs: 100 });
+    state = startCall(state, 10);
+    state = load(state, [image(1)], { enabled: false, graceMs: 100, now: 20 });
+    state = endCall(state, 30);
+
+    state = reduce(state, { type: "GRACE_ELAPSED", now: state.graceUntil });
+    expect(state.mode).toBe(MODES.FALLBACK);
+
+    state = reduce(state, { type: "RETRY_TICK", now: 400000 });
+    expect(state.mode).toBe(MODES.FALLBACK);
+    expect(selectCurrent(state)).toBeNull();
+  });
+
+  test("an identical playlist during grace does not advance playback (H2)", () => {
+    let state = load(createInitialState(0), [image(1), video(2)], { graceMs: 100 });
+    state = reduce(state, { type: "IMAGE_ELAPSED", token: state.playToken, now: 8000 });
+    state = endCall(startCall(state, 9000), 10000);
+    const grace = state;
+
+    state = load(state, [image(1), video(2)], { graceMs: 100, now: 10050 });
+    expect(state.mode).toBe(MODES.GRACE);
+    expect(state.index).toBe(1);
+    expect(state.graceUntil).toBe(grace.graceUntil);
+    expect(state.playToken).toBe(grace.playToken);
+
+    state = reduce(state, { type: "GRACE_ELAPSED", now: grace.graceUntil });
+    expect(state.mode).toBe(MODES.PLAYING);
+    expect(selectCurrent(state).item.key).toBe("video-2");
+  });
+
+  test("an identical playlist during a call preserves the interrupted item (H2)", () => {
+    let state = load(createInitialState(0), [image(1), video(2)], { graceMs: 100 });
+    state = reduce(state, { type: "IMAGE_ELAPSED", token: state.playToken, now: 8000 });
+    state = startCall(state, 9000);
+    const interrupted = state;
+
+    state = load(state, [image(1), video(2)], { graceMs: 100, now: 9500 });
+    expect(state.mode).toBe(MODES.INTERRUPTED);
+    expect(state.index).toBe(interrupted.index);
+    expect(state.playToken).toBe(interrupted.playToken);
+    expect(state.graceUntil).toBe(interrupted.graceUntil);
+
+    state = endCall(state, 10000);
+    state = reduce(state, { type: "GRACE_ELAPSED", now: state.graceUntil });
+    expect(state.mode).toBe(MODES.PLAYING);
+    expect(selectCurrent(state).item.key).toBe("video-2");
+  });
+
+  test("a reordered playlist resumes the same item by key (H2)", () => {
+    let state = load(createInitialState(0), [image(1), video(2)], { graceMs: 100 });
+    state = reduce(state, { type: "IMAGE_ELAPSED", token: state.playToken, now: 8000 });
+    state = endCall(startCall(state, 9000), 10000);
+
+    state = load(state, [video(2), image(1)], { graceMs: 100, now: 10050 });
+    state = reduce(state, { type: "GRACE_ELAPSED", now: state.graceUntil });
+
+    expect(state.mode).toBe(MODES.PLAYING);
+    expect(state.index).toBe(0);
+    expect(selectCurrent(state).item.key).toBe("video-2");
+  });
+
+  test("resumes at the clamped position when the interrupted item is gone (H2)", () => {
+    let state = load(createInitialState(0), [image(1), video(2), image(3)], { graceMs: 100 });
+    state = reduce(state, { type: "IMAGE_ELAPSED", token: state.playToken, now: 8000 });
+    expect(selectCurrent(state).item.key).toBe("video-2");
+    state = endCall(startCall(state, 9000), 10000);
+
+    state = load(state, [image(1), image(3)], { graceMs: 100, now: 10050 });
+    expect(state.mode).toBe(MODES.GRACE);
+
+    state = reduce(state, { type: "GRACE_ELAPSED", now: state.graceUntil });
+    expect(state.mode).toBe(MODES.PLAYING);
+    expect(state.index).toBe(1);
+    expect(selectCurrent(state).item.key).toBe("image-3");
+  });
+
+  test("a pending playlist updates graceMs without moving an ongoing grace (H3)", () => {
+    let state = load(createInitialState(0), [image(1)], { graceMs: 100 });
+    state = endCall(startCall(state, 0), 10);
+    expect(state.graceUntil).toBe(110);
+
+    state = load(state, [image(1)], { graceMs: 5000, now: 20 });
+    expect(state.mode).toBe(MODES.GRACE);
+    expect(state.graceUntil).toBe(110);
+    expect(state.graceMs).toBe(5000);
+
+    state = reduce(state, { type: "GRACE_ELAPSED", now: 110 });
+    expect(state.mode).toBe(MODES.PLAYING);
+
+    state = endCall(startCall(state, 200), 300);
+    expect(state.graceUntil).toBe(5300);
   });
 });
