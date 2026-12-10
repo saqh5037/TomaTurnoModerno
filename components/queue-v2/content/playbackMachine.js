@@ -53,6 +53,7 @@ export function normalizePlaylist(payload) {
 export function createInitialState(now) {
   return {
     mode: MODES.EMPTY,
+    enabled: true,
     items: [],
     index: 0,
     playToken: 0,
@@ -80,6 +81,7 @@ function findPlayableIndex(items, start, failed, now) {
 function applyPlaylist(state, playlist) {
   return {
     ...state,
+    enabled: playlist.enabled,
     items: playlist.items,
     graceMs: playlist.graceMs,
     pendingPlaylist: null,
@@ -95,10 +97,16 @@ function nextIndexAfterCurrent(state, items) {
 }
 
 function finishCurrentItem(state, now, failed) {
-  const hasPending = state.pendingPlaylist !== null;
-  const playlist = hasPending ? state.pendingPlaylist : null;
+  const playlist = state.pendingPlaylist;
+  const enabled = playlist ? playlist.enabled : state.enabled;
+
+  if (!enabled) {
+    const base = playlist ? applyPlaylist(state, playlist) : state;
+    return { ...base, mode: MODES.FALLBACK, playToken: state.playToken + 1, failed };
+  }
+
   const items = playlist ? playlist.items : state.items;
-  const start = hasPending ? nextIndexAfterCurrent(state, items) : state.index + 1;
+  const start = playlist ? nextIndexAfterCurrent(state, items) : state.index + 1;
   const index = findPlayableIndex(items, start, failed, now);
 
   return {
@@ -121,27 +129,32 @@ export function reduce(state, event) {
   switch (event.type) {
     case "PLAYLIST_LOADED": {
       const playlist = normalizePlaylist(event.payload);
+      // The master switch and the grace duration take effect immediately,
+      // even when the playlist itself is deferred to the next boundary.
+      const base = { ...state, enabled: playlist.enabled, graceMs: playlist.graceMs };
 
       if (!playlist.enabled) {
         if (state.callActive) {
-          return { ...state, mode: MODES.INTERRUPTED, pendingPlaylist: playlist };
+          return { ...base, mode: MODES.INTERRUPTED, pendingPlaylist: playlist };
         }
         return {
-          ...applyPlaylist(state, playlist),
+          ...applyPlaylist(base, playlist),
           mode: MODES.FALLBACK,
           playToken: state.playToken + 1,
         };
       }
 
-      if (state.mode === MODES.PLAYING) {
-        return { ...state, pendingPlaylist: playlist };
+      if (
+        state.mode === MODES.PLAYING ||
+        state.mode === MODES.INTERRUPTED ||
+        state.mode === MODES.GRACE
+      ) {
+        // Defer: the current item, the call, or the grace wait must finish
+        // undisturbed; the pending list is applied at the next boundary.
+        return { ...base, pendingPlaylist: playlist };
       }
 
-      if (state.callActive) {
-        return { ...applyPlaylist(state, playlist), mode: MODES.INTERRUPTED, index: 0 };
-      }
-
-      const applied = applyPlaylist(state, playlist);
+      const applied = applyPlaylist(base, playlist);
       const index = findPlayableIndex(playlist.items, 0, state.failed, event.now);
       return {
         ...applied,
@@ -174,11 +187,23 @@ export function reduce(state, event) {
 
       const playlist = state.pendingPlaylist;
       const applied = playlist ? applyPlaylist(state, playlist) : state;
-      if (playlist && !playlist.enabled) {
+      if (!applied.enabled) {
         return { ...applied, mode: MODES.FALLBACK, playToken: state.playToken + 1 };
       }
 
-      const index = findPlayableIndex(applied.items, state.index, state.failed, event.now);
+      // Resume the interrupted item: look it up by key in the (possibly new)
+      // list; when it is gone, fall back to the same position clamped to the
+      // list size and advance to the first playable item.
+      let start = state.index;
+      if (playlist) {
+        const current = state.items[state.index];
+        const found = current
+          ? applied.items.findIndex((item) => item.key === current.key)
+          : -1;
+        start =
+          found >= 0 ? found : Math.min(state.index, Math.max(applied.items.length - 1, 0));
+      }
+      const index = findPlayableIndex(applied.items, start, state.failed, event.now);
       return {
         ...applied,
         mode:
@@ -207,7 +232,7 @@ export function reduce(state, event) {
     }
 
     case "RETRY_TICK": {
-      if (state.mode !== MODES.FALLBACK || state.callActive) return state;
+      if (state.mode !== MODES.FALLBACK || state.callActive || !state.enabled) return state;
       const index = state.items.findIndex(
         (item) => state.failed[item.key] && state.failed[item.key] <= event.now
       );
