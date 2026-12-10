@@ -55,7 +55,9 @@ export default function WaitingList({ pendingTurns }) {
       <div className={styles.panelBody}>
         {pendingTurns.length === 0 ? (
           <div className={styles.emptyState}>
-            <Clock size={40} strokeWidth={1.6} />
+            <span className={styles.emptyStateIcon}>
+              <Clock size={36} strokeWidth={1.6} />
+            </span>
             No hay pacientes en espera
           </div>
         ) : (
@@ -65,10 +67,10 @@ export default function WaitingList({ pendingTurns }) {
                 key={turn.id}
                 layout
                 className={`${styles.waitRow} ${rowClass(turn)}`}
-                initial={{ opacity: 0, x: 30 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -30 }}
-                transition={{ type: "spring", stiffness: 260, damping: 28 }}
+                initial={{ opacity: 0, x: 36, scale: 0.98 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={{ opacity: 0, x: -24, scale: 0.98 }}
+                transition={{ type: "spring", stiffness: 220, damping: 26 }}
               >
                 {turn.assignedTurn != null && (
                   <span className={styles.turnBadge}>{turn.assignedTurn}</span>

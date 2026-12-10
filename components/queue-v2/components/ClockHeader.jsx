@@ -38,7 +38,8 @@ export default function ClockHeader({ currentTime, paused }) {
         </div>
         <div className={styles.brandText}>
           <span className={styles.brandTitle}>
-            INER · Toma de Muestras
+            <span className={styles.brandInerBadge}>INER</span>
+            {" "}Toma de Muestras
           </span>
           <span className={styles.brandSub}>
             Instituto Nacional de Enfermedades Respiratorias
@@ -48,7 +49,7 @@ export default function ClockHeader({ currentTime, paused }) {
       </div>
 
       <div className={styles.headerStatus}>
-        <div className={styles.statusPill}>
+        <div className={`${styles.statusPill} ${paused ? styles.statusPillPaused : ""}`}>
           <span
             className={`${styles.statusDot} ${paused ? styles.statusDotPaused : ""}`}
           />

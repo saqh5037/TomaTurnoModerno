@@ -29,10 +29,10 @@ export default function InProgressGrid({ inProgressTurns }) {
                 key={turn.id}
                 layout
                 className={styles.cubicleCard}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 20 }}
-                transition={{ type: "spring", stiffness: 260, damping: 28 }}
+                initial={{ opacity: 0, y: 24, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 16, scale: 0.96 }}
+                transition={{ type: "spring", stiffness: 220, damping: 26 }}
               >
                 <div className={styles.cubicleTag}>
                   <span className={styles.cubicleTagLabel}>Cubículo</span>
