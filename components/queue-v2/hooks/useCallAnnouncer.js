@@ -3,6 +3,9 @@ import { speakAndWait } from "./useTtsEngine";
 import { createFinishGate } from "./finishGate";
 import { planIngest } from "./planIngest";
 import { shouldAnnounce } from "./announceGuard";
+import { createRecentFinishes } from "./recentFinishes";
+import { putUpdateCall } from "./updateCall";
+import { buildAnnouncementText } from "./announcementText";
 
 /** Invoke a consumer callback without letting its errors reach the announcer. */
 function notify(callback, name, ...args) {
@@ -60,11 +63,15 @@ export function useCallAnnouncer({ mounted, audioEnabled, onCallStart, onCallEnd
 
   const queueRef = useRef([]); // cola FIFO de pacientes pendientes
   const currentCallIdRef = useRef(null);
+  const currentCallRef = useRef(null);
   const isCallingRef = useRef(false);
   // Call whose bell sequence already started; guards against replays.
   const announcedCallRef = useRef(null);
   const finishGateRef = useRef(null);
   if (finishGateRef.current === null) finishGateRef.current = createFinishGate();
+  // Calls just finished; a stale or out-of-order poll must not announce them again.
+  const recentFinishesRef = useRef(null);
+  if (recentFinishesRef.current === null) recentFinishesRef.current = createRecentFinishes();
 
   const onCallStartRef = useRef(onCallStart);
   const onCallEndRef = useRef(onCallEnd);
@@ -76,6 +83,7 @@ export function useCallAnnouncer({ mounted, audioEnabled, onCallStart, onCallEnd
     // Content must stop before anything can ring: notify first, then update.
     notify(onCallStartRef.current, "onCallStart", patient);
     currentCallIdRef.current = patient.id;
+    currentCallRef.current = patient;
     isCallingRef.current = true;
     setCurrentCall(patient);
     setSpeaking(false);
@@ -86,6 +94,7 @@ export function useCallAnnouncer({ mounted, audioEnabled, onCallStart, onCallEnd
   const goIdle = useCallback((reason) => {
     const wasActive = currentCallIdRef.current != null || isCallingRef.current;
     currentCallIdRef.current = null;
+    currentCallRef.current = null;
     isCallingRef.current = false;
     setCurrentCall(null);
     setSpeaking(false);
@@ -114,18 +123,20 @@ export function useCallAnnouncer({ mounted, audioEnabled, onCallStart, onCallEnd
       const gate = finishGateRef.current;
       const finished = currentCallIdRef.current;
       if (!gate.begin(finished, expectedId)) return;
+      const finishedCall = currentCallRef.current;
+      // Mark before and after the PUT: polls that left before the server
+      // committed isCalled=true must not bring this call back.
+      recentFinishesRef.current.mark(finishedCall, Date.now());
       setAudioState("closing");
-      try {
-        const response = await fetch("/api/queue/updateCall", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: finished, isCalled: true }),
-        });
-        if (!response.ok) throw new Error("Error al actualizar el estado del paciente.");
-      } catch (err) {
-        console.error("[QueueV2] Error al actualizar estado:", err);
+      const result = await putUpdateCall(finished);
+      if (!result.ok) {
+        console.error(
+          "[QueueV2] Error al actualizar estado:",
+          result.timedOut ? "timeout" : result.error || result.status
+        );
       }
-      // The 30s watchdog may have force-cleared the call while we awaited.
+      recentFinishesRef.current.mark(finishedCall, Date.now());
+      // The 50s watchdog may have force-cleared the call while we awaited.
       if (gate.shouldPromote(currentCallIdRef.current, finished)) {
         promoteNext();
       }
@@ -145,6 +156,7 @@ export function useCallAnnouncer({ mounted, audioEnabled, onCallStart, onCallEnd
           currentCallId: currentCallIdRef.current,
           isCalling: isCallingRef.current,
           queueIds: queueRef.current.map((p) => p.id),
+          finishedKeys: recentFinishesRef.current.keys(Date.now()),
         },
         inCallingTurns,
         paused
@@ -241,8 +253,7 @@ export function useCallAnnouncer({ mounted, audioEnabled, onCallStart, onCallEnd
           try {
             setSpeaking(true);
             setAudioState("speaking");
-            const cubiculoName = currentCall.cubicleName || "uno";
-            const messageText = `Atención, paciente ${currentCall.patientName}, favor de dirigirse al cubículo número ${cubiculoName}... Repito... paciente ${currentCall.patientName}, cubículo número ${cubiculoName}.`;
+            const messageText = buildAnnouncementText(currentCall);
             const result = await speakAndWait(messageText, {
               // The call may end while the audio is still being fetched; a
               // cancelled run must not start speaking over the next call.
@@ -319,23 +330,20 @@ export function useCallAnnouncer({ mounted, audioEnabled, onCallStart, onCallEnd
     return () => clearTimeout(t);
   }, [mounted, currentCall, audioEnabled, finishCurrent]);
 
-  // E2c — Watchdog 50s (force-clear directo, último recurso)
+  // E2c — Watchdog 50s (force-clear directo, último recurso). It advances the
+  // FIFO instead of only clearing: leaving patients queued while idle made the
+  // next poll start a patient that was still queued (announced twice).
   useEffect(() => {
     if (!mounted || !currentCall) return;
     const patientId = currentCall.id;
     const t = setTimeout(() => {
       if (currentCallIdRef.current === patientId) {
         console.warn("[QueueV2] E2c watchdog: force-clear de", patientId);
-        currentCallIdRef.current = null;
-        isCallingRef.current = false;
-        setCurrentCall(null);
-        setSpeaking(false);
-        setAudioState("idle");
-        setTtsResult(null);
+        promoteNext("watchdog");
       }
     }, 50000);
     return () => clearTimeout(t);
-  }, [mounted, currentCall]);
+  }, [mounted, currentCall, promoteNext]);
 
   return {
     ingest,

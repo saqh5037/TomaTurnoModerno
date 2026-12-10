@@ -26,6 +26,16 @@ const EL_FETCH_TIMEOUT_MS = 4_000;
 // Module-level backoff state — shared across all hook instances in the tab.
 let elLastFailedAt = 0;
 
+/**
+ * Whether an HTTP failure from /api/tts/announce means ElevenLabs is
+ * unavailable for everyone (5xx, rate limit) rather than a problem with this
+ * request's input (other 4xx, e.g. a text over the length limit). Only the
+ * former may start the shared backoff.
+ */
+export function shouldBackoff(status) {
+  return status === 429 || status >= 500;
+}
+
 /** Shared voice-picker logic (es-MX preference). Used by both EL fallback and browser path. */
 export function pickSpanishVoice() {
   if (typeof window === "undefined" || !window.speechSynthesis) return null;
@@ -142,7 +152,8 @@ async function tryElevenLabs(text) {
     clearTimeout(timeoutId);
 
     if (!res.ok) {
-      elLastFailedAt = Date.now();
+      if (shouldBackoff(res.status)) elLastFailedAt = Date.now();
+      else console.warn(`[TtsEngine] ElevenLabs rejected this text (${res.status}), no backoff`);
       return null;
     }
 

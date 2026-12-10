@@ -117,6 +117,33 @@ describe("planIngest", () => {
     });
   });
 
+  describe("R3-stale-poll-reannounce: a stale poll lists a patient just finished", () => {
+    const finished = { id: 1, callCount: 0, patientName: "Patient 1" };
+
+    test("does not start the finished call again from a stale or out-of-order poll", () => {
+      const state = { ...idle, finishedKeys: ["1:0"] };
+      expect(planIngest(state, [finished], false)).toEqual({ action: "none" });
+    });
+
+    test("does not enqueue the finished call behind the next one", () => {
+      const state = { currentCallId: 2, isCalling: true, queueIds: [], finishedKeys: ["1:0"] };
+      expect(planIngest(state, [finished, patient(3)], false)).toEqual({
+        action: "enqueue",
+        enqueue: [patient(3)],
+      });
+    });
+
+    test("announces a real repeat call (the server call count moved on)", () => {
+      const repeat = { ...finished, callCount: 1 };
+      const state = { ...idle, finishedKeys: ["1:0"] };
+      expect(planIngest(state, [repeat], false)).toEqual({
+        action: "start",
+        start: repeat,
+        enqueue: [],
+      });
+    });
+  });
+
   test("ignores turns without an id", () => {
     expect(planIngest(idle, [{ patientName: "No id" }, null], false)).toEqual({ action: "none" });
   });
