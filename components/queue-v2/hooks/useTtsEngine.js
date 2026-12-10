@@ -174,12 +174,17 @@ async function tryElevenLabs(text) {
 function playAudioElement(audioEl) {
   return new Promise((resolve) => {
     let done = false;
+    let safetyTimer = null;
     const finish = () => {
       if (done) return;
       done = true;
+      clearTimeout(safetyTimer);
       resolve();
     };
     audioEl.onended = finish;
+    // A caller that cancels the announcement pauses the element; resolve right
+    // away instead of holding the wait until the safety cap.
+    audioEl.onpause = finish;
     audioEl.onerror = (e) => {
       console.warn("[TtsEngine] Audio playback error:", e);
       finish();
@@ -189,7 +194,7 @@ function playAudioElement(audioEl) {
       finish();
     });
     // Safety: 30s hard cap for any single announcement
-    setTimeout(() => {
+    safetyTimer = setTimeout(() => {
       if (!done) {
         console.warn("[TtsEngine] Audio element 30s safety timeout");
         audioEl.pause();
@@ -220,12 +225,21 @@ export async function speak(text) {
  * a lip-sync consumer can grab `audio`/`alignment` (elevenlabs) while the
  * announcement plays rather than waiting for the final resolution.
  *
+ * `isCancelled` is checked once the audio source is resolved: the fetch can take
+ * seconds, and an announcement whose call already ended must never start
+ * playing over the next one. A cancelled call resolves with `cancelled: true`
+ * and fires neither `onStart` nor `onEnd`.
+ *
  * @param {string} text
- * @param {{ onStart?: (source: { engine, audio?, alignment? }) => void, onEnd?: () => void }} [callbacks]
- * @returns {Promise<{ engine: 'elevenlabs'|'browser', audio?: HTMLAudioElement, alignment?: object }>}
+ * @param {{ onStart?: (source: { engine, audio?, alignment? }) => void, onEnd?: () => void, isCancelled?: () => boolean }} [callbacks]
+ * @returns {Promise<{ engine: 'elevenlabs'|'browser', audio?: HTMLAudioElement, alignment?: object, cancelled?: boolean }>}
  */
-export async function speakAndWait(text, { onStart, onEnd } = {}) {
+export async function speakAndWait(text, { onStart, onEnd, isCancelled } = {}) {
   const el = await tryElevenLabs(text);
+
+  if (isCancelled?.()) {
+    return { engine: el ? "elevenlabs" : "browser", cancelled: true };
+  }
 
   if (el) {
     const source = { engine: "elevenlabs", audio: el.audio, alignment: el.alignment };

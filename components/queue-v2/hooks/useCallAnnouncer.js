@@ -132,6 +132,8 @@ export function useCallAnnouncer({ mounted, audioEnabled }) {
 
     let isActive = true;
     let audio = null;
+    // ElevenLabs element of this run, kept so the cleanup can silence it.
+    let voiceAudio = null;
 
     const run = async () => {
       try {
@@ -180,7 +182,11 @@ export function useCallAnnouncer({ mounted, audioEnabled }) {
             const cubiculoName = currentCall.cubicleName || "uno";
             const messageText = `Atención, paciente ${currentCall.patientName}, favor de dirigirse al cubículo número ${cubiculoName}... Repito... paciente ${currentCall.patientName}, cubículo número ${cubiculoName}.`;
             const result = await speakAndWait(messageText, {
+              // The call may end while the audio is still being fetched; a
+              // cancelled run must not start speaking over the next call.
+              isCancelled: () => !isActive,
               onStart: (started) => {
+                voiceAudio = started?.audio || null;
                 // Publish ttsResult AT PLAYBACK START so the avatar's lip-sync
                 // driver can read `audio` + `alignment` (or `text`) while the
                 // announcement is still playing. `started` carries the resolved
@@ -190,11 +196,14 @@ export function useCallAnnouncer({ mounted, audioEnabled }) {
                 }
               },
             });
-            if (isActive) setTtsResult({ ...result, text: messageText });
+            // A stale run must not touch the state of the call that replaced it.
+            if (!isActive) return;
+            setTtsResult({ ...result, text: messageText });
             setSpeaking(false);
             await new Promise((resolve) => setTimeout(resolve, 2000));
           } catch (voiceErr) {
             console.error("[QueueV2] Error en síntesis de voz:", voiceErr);
+            if (!isActive) return;
             setSpeaking(false);
             await new Promise((resolve) => setTimeout(resolve, 1000));
           }
@@ -222,6 +231,12 @@ export function useCallAnnouncer({ mounted, audioEnabled }) {
       if (audio) {
         audio.pause();
         audio.currentTime = 0;
+      }
+      // Silence the ElevenLabs voice too: without this the patient's name kept
+      // playing after the call was paused, dismissed or force-cleared.
+      if (voiceAudio) {
+        voiceAudio.pause();
+        voiceAudio = null;
       }
       if (window.speechSynthesis) window.speechSynthesis.cancel();
     };
