@@ -20,8 +20,10 @@ import {
   FaHome,
   FaStethoscope,
   FaCog,
-  FaClipboardList
+  FaClipboardList,
+  FaTv
 } from 'react-icons/fa';
+import { canManageScreenContent } from '../lib/screenContent/adminUi.js';
 import { fadeInUp, slideInFromLeft, GlassCard, ModernContainer } from '../components/theme/ModernTheme';
 import { useRouter } from 'next/router';
 import { useAuth } from '../contexts/AuthContext';
@@ -120,6 +122,7 @@ const HomePage = memo(function HomePage() {
   const isFlebotomista = userRole === 'Flebotomista' || userRole === 'flebotomista';
   const isSupervisor = userRole === 'supervisor';
   const isRecepcion = userRole === 'recepcion' || userRole === 'Recepcion' || userRole === 'Recepción';
+  const canManageScreen = canManageScreenContent(userRole);
 
   return (
     <ModernContainer>
@@ -568,14 +571,15 @@ const HomePage = memo(function HomePage() {
 
           </Flex>
 
-          {/* Acciones Secundarias - Solo para Administradores */}
-          {isAdmin && (
+          {/* Acciones Secundarias - Administradores (supervisores: solo pantalla de espera) */}
+          {(isAdmin || canManageScreen) && (
             <GlassCard p={6} animation={`${fadeInUp} 1.8s ease-out`}>
               <VStack spacing={4}>
                 <Text fontWeight="bold" fontSize="lg" color="secondary.800" textAlign="center">
                   Administración
                 </Text>
                 <Flex gap={4} justify="center" wrap="wrap">
+                  {isAdmin && (<>
                   <Button
                     leftIcon={<FaUserMd />}
                     variant="outline"
@@ -612,6 +616,21 @@ const HomePage = memo(function HomePage() {
                   >
                     Cubículos
                   </Button>
+                  </>)}
+                  {canManageScreen && (
+                    <Button
+                      leftIcon={<FaTv />}
+                      variant="outline"
+                      size="md"
+                      onClick={() => handleNavigation('/admin/screen-content')}
+                      _hover={{
+                        transform: 'translateY(-2px)',
+                        boxShadow: 'md'
+                      }}
+                    >
+                      Pantalla de espera
+                    </Button>
+                  )}
                 </Flex>
               </VStack>
             </GlassCard>
