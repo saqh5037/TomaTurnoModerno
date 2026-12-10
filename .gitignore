@@ -25,6 +25,9 @@ prisma/dev.db*
 dev_server.log
 dev_server.pid
 
+# TTS audio cache
+tts-cache/
+
 # IDEs
 .vscode/
 .idea/
@@ -32,3 +35,15 @@ dev_server.pid
 # OS
 .DS_Store
 Thumbs.db
+
+# Agent/editor local artifacts
+.atl/
+.claude/
+.playwright-mcp/
+.claude-context.md
+tsconfig.tsbuildinfo
+public/models/*.bak
+
+# Local QA captures and raw media (may contain patient data; never commit)
+screenshots/
+_material/
