@@ -220,6 +220,7 @@ export function useCallAnnouncer({ mounted, audioEnabled, onCallStart, onCallEnd
 
         for (let bell = 0; bell < 2 && isActive; bell++) {
           audio.currentTime = 0;
+          if (bell === 0 && window.__screenContentTrace) window.__screenContentTrace.push({ t: performance.now(), event: "bell-start" });
           // Promise.resolve also covers browsers whose play() returns undefined.
           await Promise.resolve(audio.play()).catch((err) =>
             console.warn("[QueueV2] Audio bloqueado:", err)

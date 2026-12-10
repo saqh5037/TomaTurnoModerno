@@ -1,7 +1,8 @@
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { BellRing } from "lucide-react";
 import AvatarVideo from "../avatar-video/AvatarVideo";
 import TipsCarousel from "./TipsCarousel";
+import ContentStage from "../content/ContentStage";
 import { TIPS } from "../tipsConfig";
 import styles from "../styles/queueV2.module.css";
 
@@ -20,6 +21,8 @@ function getNameFontSize(name) {
   return 60;
 }
 
+const layerFade = { duration: 0.6, ease: [0.22, 1, 0.36, 1] };
+
 /**
  * Main stage of the calling screen.
  * - Idle: the patient-guidance carousel is the protagonist (rotation pauses
@@ -31,15 +34,41 @@ function getNameFontSize(name) {
  *   and `speaking` covers video decode warm-up, so the crossfade stays
  *   gapless even though she mounts per call.
  *
- * Receives `announcer` ({ currentCall, speaking, audioState, ttsResult }).
+ * Receives `announcer` ({ currentCall, speaking, audioState, ttsResult }) and,
+ * optionally, `content` from useScreenContent. Idle with a selected content
+ * item shows ContentStage over the tips (crossfade in); EMPTY / FALLBACK /
+ * GRACE show the tips exactly as before. During a call the content layer is
+ * hidden instantly (its media is already unmounted by the machine).
  */
-export default function CallingStage({ announcer }) {
+export default function CallingStage({ announcer, content }) {
   const { currentCall } = announcer;
   const isCalling = Boolean(currentCall);
+  const showContent = Boolean(content?.current) && !isCalling;
+  const reduceMotion = useReducedMotion();
+  const fade = reduceMotion ? { duration: 0 } : layerFade;
 
   return (
     <div className={styles.stage}>
-      <TipsCarousel slides={TIPS} paused={isCalling} />
+      <motion.div
+        className={styles.stageLayer}
+        initial={false}
+        animate={{ opacity: showContent ? 0 : 1 }}
+        transition={fade}
+      >
+        <TipsCarousel slides={TIPS} paused={isCalling || showContent} />
+      </motion.div>
+
+      {content && (
+        <motion.div
+          className={styles.stageLayer}
+          initial={false}
+          animate={{ opacity: showContent ? 1 : 0 }}
+          transition={showContent ? fade : { duration: 0 }}
+          aria-hidden={!showContent}
+        >
+          <ContentStage content={content} isCalling={isCalling} />
+        </motion.div>
+      )}
 
       {/* Nurse — mounts only while a call is active, above the overlay */}
       <AnimatePresence>

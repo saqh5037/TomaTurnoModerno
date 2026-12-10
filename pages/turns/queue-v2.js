@@ -5,6 +5,7 @@ import QueueV2Screen from "../../components/queue-v2/QueueV2Screen";
 import { useQueuePolling } from "../../components/queue-v2/hooks/useQueuePolling";
 import { useCallAnnouncer } from "../../components/queue-v2/hooks/useCallAnnouncer";
 import { useKioskWatchdog } from "../../components/queue-v2/hooks/useKioskWatchdog";
+import { useScreenContent } from "../../components/queue-v2/content/useScreenContent";
 import styles from "../../components/queue-v2/styles/queueV2.module.css";
 
 // Fuentes self-hosted (woff2 variables) — el build NO depende de internet.
@@ -42,9 +43,15 @@ export default function QueueV2() {
 
   const { audioEnabled, enableAudio } = useKioskWatchdog();
 
+  // Screen content lives at page level so the announcer can pause the video
+  // synchronously (onCallStart) before anything rings.
+  const screenContent = useScreenContent({ audioEnabled });
+
   const { ingest, announcer } = useCallAnnouncer({
     mounted,
     audioEnabled,
+    onCallStart: screenContent.interruptNow,
+    onCallEnd: screenContent.callEnded,
   });
 
   const handleInCalling = useCallback(
@@ -101,6 +108,7 @@ export default function QueueV2() {
         phrase={PHRASES[phraseIndex]}
         audioEnabled={audioEnabled}
         onEnableAudio={enableAudio}
+        content={screenContent.content}
       />
     </div>
   );
